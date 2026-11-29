@@ -40,60 +40,43 @@ struct IntoEditor: View {
             .padding(.trailing, 20)
             .offset(y: 10)
 
-            // the cards, exactly where they are on the board (the overlay keeps the second card from widening the layout)
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(height: 76)
-                .overlay(alignment: .leading) {
-                    HStack(spacing: 5) {
-                        intoCard
-                        PromptChat(question: store.prompt,
-                                   answer: store.promptAnswerID.flatMap { store.post($0) },
-                                   allowsAnswering: true, onAnswer: {})
-                            .frame(width: 348, height: 76)
-                            .background(Color("CardPrompt"), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-                            .allowsHitTesting(false)
-                    }
-                    .padding(.leading, 27)
-                    .fixedSize()
-                }
-                .clipped()
-                .offset(y: 59)
-
-            PageDots(current: 0, count: 2)
-                .frame(maxWidth: .infinity)
-                .offset(y: 146)
-                .allowsHitTesting(false)
+            // one card: the field. (It used to sit in a row with the prompt card and page dots, which looked swipeable.)
+            intoCard
+                .padding(.horizontal, 20)
+                .offset(y: 66)
 
             Text("Looking back")
                 .font(Typo.scaled(14, .medium, relativeTo: .subheadline))
                 .foregroundStyle(.black.opacity(0.5))
                 .padding(.leading, 35)
-                .offset(y: 180)
+                .offset(y: 172)
                 .allowsHitTesting(false)
 
             ScrollView {
                 VStack(spacing: 6) {
-                    row("\(store.monthName):", trimmed.isEmpty ? store.currentlyInto : draft)
+                    let now = trimmed.isEmpty ? store.currentlyInto : draft
+                    if !now.isEmpty { row("\(store.monthName):", now) }
                     ForEach(store.intoEarlierThisMonth, id: \.self) { row("earlier this month:", $0) }
                     ForEach(store.intoHistory) { row("\($0.month):", $0.text) }
+                    if store.intoEarlierThisMonth.isEmpty && store.intoHistory.isEmpty { firstTime }
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
             .simultaneousGesture(TapGesture().onEnded(commit))    // empty space under the rows counts as "outside"
-            .padding(.top, 206)
+            .padding(.top, 198)
         }
         .foregroundStyle(.black)
         .onAppear { draft = store.currentlyInto; focused = true }
     }
 
+    /// The field, in the board's chat style: the "Currently into:" label above what you type.
     private var intoCard: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("currently into")
-                .font(Typo.scaled(11, .medium, relativeTo: .caption))
-                .foregroundStyle(.black.opacity(0.5))
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Currently into:")
+                .font(Typo.pixel(12))
+                .foregroundStyle(.black.opacity(0.55))
             TextField("what are you into?", text: $draft)
                 .font(Typo.scaled(20, .medium, relativeTo: .title3))
                 .foregroundStyle(.black)
@@ -102,10 +85,30 @@ struct IntoEditor: View {
                 .onSubmit(commit)
                 .tint(.black)
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 8)
-        .frame(width: 348, height: 76, alignment: .leading)
-        .background(Color("CardInto"), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
+    }
+
+    /// Nothing to look back on yet: say what will appear here, with a blank row in its place.
+    private var firstTime: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .strokeBorder(.black.opacity(0.15), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+                .frame(height: 55)
+                .overlay(alignment: .leading) {
+                    Text("next month, this month’s lands here")
+                        .font(Typo.pixel(12))
+                        .foregroundStyle(.black.opacity(0.35))
+                        .padding(.leading, 20)
+                }
+            Text("Each month keeps what you were into, so you can look back on it later.")
+                .font(.system(size: 13))
+                .foregroundStyle(.black.opacity(0.45))
+                .padding(.horizontal, 8)
+        }
+        .padding(.top, 4)
     }
 
     private func row(_ label: String, _ text: String) -> some View {

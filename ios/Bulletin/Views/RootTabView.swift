@@ -43,12 +43,14 @@ struct RootTabView: View {
                 }
             }
             Tab("shelf", image: "TabShelf", value: Page.shelf) {
-                ShelfView()
+                ShelfView(onOpenCurrent: { page = .bulletin })
             }
         }
         // the app is up, so it is safe to start Firebase Auth; then pick up the server's prompt for the month
         .task(id: auth.uid) {
             auth.start()
+            // signed up before, but not signed in now: ask them to sign in again
+            if auth.uid == nil && profile.isSignedUp { auth.needsSignIn = true }
             await board.refreshPrompt()
         }
         // coming back to the app on a new day (or month): move the board along
@@ -56,7 +58,7 @@ struct RootTabView: View {
             if phase == .active { Task { await board.dayMayHaveChanged(); await board.refreshPrompt() } }
         }
         // someone who has signed up: save their posts to the server and bring them down
-        .task(id: auth.uid.map { $0 + (profile.isSignedUp ? "+" : "") }) {
+        .task(id: auth.uid.map { $0 + (profile.isSignedUp ? "+" : "") + "\(board.generation)" }) {
             if let uid = auth.uid, profile.isSignedUp {
                 let records = await board.connect(uid: uid, service: postService)
                 await shelf.load(records, uid: uid, service: postService)

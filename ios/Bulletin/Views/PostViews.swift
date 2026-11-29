@@ -243,7 +243,7 @@ private struct StickyPost: View {
             .overlay(alignment: .bottomTrailing) {
                 if isPromptAnswer { PromptTag().offset(x: 6, y: 8) }
             }
-            .rotationEffect(.degrees(landed ? 0 : 6))
+            .rotationEffect(.degrees(landed ? rotation : rotation + 6))      // pinned a little askew, like the photos
             .scaleEffect(landed ? 1 : 0.88)
             .offset(y: landed ? 0 : -18)
             .opacity(landed ? 1 : 0)
@@ -369,6 +369,7 @@ private struct JournalPost: View {
             if isClipped { Attachment(isClipped: true, addedLabel: addedLabel).offset(y: -4) }
         }
         .overlay(alignment: .bottomTrailing) { if isPromptAnswer { PromptTag().offset(x: 6, y: 8) } }
+        .rotationEffect(.degrees(rotation))
         .scaleEffect(landed ? 1 : 0.9)
         .opacity(landed ? 1 : 0)
         .onAppear {
