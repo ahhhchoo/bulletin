@@ -20,8 +20,8 @@ struct PostCell: View {
     let post: Post
 
     @State private var frame: CGRect = .zero
-    @State private var dropTargeted = false
-    @State private var glow = 0.0               // the soft pulse after tapping the answered prompt card
+    @State private var glow = 0.0
+    @State private var taps = 0                 // a light tap of feedback when it opens               // the soft pulse after tapping the answered prompt card
 
     var body: some View {
         PostView(post: post)
@@ -31,7 +31,7 @@ struct PostCell: View {
             }
             .opacity(store.openedPostID == post.id ? 0 : 1)       // the opened card stands in for it
             .shadow(color: Color("DayPink").opacity(0.75 * glow), radius: 22)
-            .scaleEffect((dropTargeted ? 1.05 : 1) + 0.04 * glow)
+            .scaleEffect(1 + 0.04 * glow)
             .onChange(of: store.highlightedPostID) { _, id in
                 guard id == post.id else { return }
                 store.highlightedPostID = nil
@@ -41,18 +41,20 @@ struct PostCell: View {
                     withAnimation(.easeOut(duration: 1.7)) { glow = 0 }       // soft, then it fades
                 }
             }
-            .animation(.spring(duration: 0.28, bounce: 0.35), value: dropTargeted)
             .contentShape(.rect)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
             .onTapGesture(perform: open)
+            .sensoryFeedback(.impact(weight: .light), trigger: taps)
             .contextMenu { menu }
-            .draggable(PostToken(id: post.id)) {
+            // Drag to reorder: as the dragged post passes over another, the two swap places right away, so you can see
+            // the day rearranging (like apps on the home screen). A "move" drop shows no "+" badge.
+            .onDrag {
+                store.draggingID = post.id
+                return NSItemProvider(object: post.id.uuidString as NSString)
+            } preview: {
                 PostView(post: post, animated: false).scaleEffect(1.06)
             }
-            .dropDestination(for: PostToken.self) { tokens, _ in
-                guard let dragged = tokens.first else { return false }
-                return withAnimation(.spring(duration: 0.42, bounce: 0.2)) { store.reorder(dragged.id, onto: post.id) }
-            } isTargeted: { dropTargeted = $0 }
+            .onDrop(of: [.plainText], delegate: ReorderDrop(target: post.id, store: store))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: "Edit") { edit() }
             .accessibilityAction(named: "Delete") { store.deleteRequest = post.id }
@@ -73,12 +75,29 @@ struct PostCell: View {
     }
 
     private func open() {
+        taps += 1
         if case .journal = post.kind {
             store.openedJournalID = post.id
         } else {
             store.openedFrame = frame
             store.openedPostID = post.id
         }
+    }
+}
+
+/// Moves the dragged post into the place of the one it is over, as it passes over it.
+private struct ReorderDrop: DropDelegate {
+    let target: Post.ID
+    let store: BoardStore
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged = store.draggingID, dragged != target else { return }
+        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { _ = store.reorder(dragged, onto: target) }
+    }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool {
+        store.draggingID = nil
+        return true
     }
 }
 
@@ -95,7 +114,6 @@ struct OpenedPostOverlay: View {
                        dayLabel: store.dayID(of: post.id).map(store.fullLabel),
                        owner: true,
                        friendName: "") { store.openedPostID = nil }
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: store.openedPostID)
     }
 }
 
@@ -192,26 +210,15 @@ struct PostDetailView: View {
         .onAppear { withAnimation(.spring(duration: 0.5, bounce: 0.2)) { expanded = true } }
     }
 
-    /// Which day it belongs to, and when it was added if it was clipped on later.
-    @ViewBuilder private var details: some View {
-        if dayLabel != nil || (post.isClipped && post.addedLabel != nil) { detailsPill }
-    }
-
-    private var detailsPill: some View {
-        VStack(spacing: 4) {
-            if let dayLabel {
-                Text(dayLabel).font(.system(size: 15, weight: .medium))
-            }
-            if post.isClipped, let added = post.addedLabel {
-                Label("Added \(added)", systemImage: "paperclip")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.black.opacity(0.55))
-            }
+    /// When it was posted, in the same words and style as an opened photo ("Nov 13, 2026 at 11:58 PM"), and when it
+    /// was added if it was clipped on to an earlier day.
+    private var details: some View {
+        VStack(spacing: 2) {
+            Text(post.postedAt.postStamp)
+            if post.isClipped, let added = post.addedLabel { Text("Added \(added)") }
         }
-        .foregroundStyle(.black.opacity(0.8))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(.regularMaterial, in: Capsule())     // stays readable over the dimmed board
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.white.opacity(0.8))
     }
 
     private func close() {
@@ -257,6 +264,7 @@ struct JournalPage: View {
                 }
                 .buttonStyle(PressableStyle())
                 .padding(.horizontal, 20).padding(.top, 6)
+                .padding(.bottom, 8)
 
                 ScrollView {
                     // the whole scrolling area is the backdrop: a tap anywhere off the page closes it
@@ -271,6 +279,13 @@ struct JournalPage: View {
                         .onTapGesture(perform: close)
                 }
                 .scrollIndicators(.hidden)
+                // the page slides softly under the Close button instead of stopping at a hard edge
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 22)
+                        Rectangle()
+                    }
+                }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
             }
         }
@@ -279,14 +294,15 @@ struct JournalPage: View {
 
     private var page: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let day = store.dayID(of: post.id) {
-                Text("\(store.monthShort) \(day)")
-                    .font(Typo.pixel(14))
-                    .foregroundStyle(.black.opacity(0.5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(post.postedAt.postStamp)
+                if post.isClipped, let added = post.addedLabel { Text("Added \(added)") }
             }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.black.opacity(0.45))
             if !title.isEmpty {
                 Text(title)
-                    .font(Typo.scaled(24, .semibold, relativeTo: .title2))
+                    .font(.system(size: 24, weight: .semibold))
             }
             Text(text)
                 .font(Typo.scaled(16, .medium, relativeTo: .body))

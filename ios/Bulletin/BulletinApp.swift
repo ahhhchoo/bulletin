@@ -29,8 +29,11 @@ struct BulletinApp: App {
         _shelf = State(initialValue: shelfStore)
         Typo.registerFonts()
         #if DEBUG
-        // while building, the intro shows on every launch; launch with -skipIntro to go straight to the board
-        _showIntro = State(initialValue: !CommandLine.arguments.contains("-skipIntro"))
+        // like the real app, the intro shows until you have signed up. Launch with -intro to see it anyway, or
+        // -skipIntro to go straight to the board.
+        let args = CommandLine.arguments
+        _showIntro = State(initialValue: args.contains("-intro")
+                           || (!args.contains("-skipIntro") && !UserDefaults.standard.bool(forKey: "introDone")))
         // launch with -signUp (or -signUpApple) to open sign-up directly
         if CommandLine.arguments.contains("-signUp") { _signUp = State(initialValue: .phone) }
         if CommandLine.arguments.contains("-signUpApple") { _signUp = State(initialValue: .apple) }
@@ -63,13 +66,14 @@ struct BulletinApp: App {
                 if let method = signUp {
                     SignUpView(method: method) {
                         withAnimation(.easeOut(duration: 0.3)) { signUp = nil }
-                    } onFinish: {
+                    } onFinish: { returning in
                         introDone = true
-                        store.startFresh()        // a new board is empty and nothing is set; the tips start there
+                        // clear the sample board; the signed-in person's own board then loads from the server
+                        store.startFresh()
                         friends.startFresh()
                         shelf.startFresh()
                         withAnimation(.easeOut(duration: 0.5)) { showIntro = false; signUp = nil }
-                        tips.begin()
+                        if !returning { tips.begin() }      // the first-minutes tips are for new accounts only
                     }
                     .environment(profile)
                     .environment(auth)
@@ -78,6 +82,19 @@ struct BulletinApp: App {
                     .zIndex(2)
                 }
             }
+            // signed up before but not signed in on this phone any more: back to the phone number, which brings the
+            // account (and its posts) back
+            .onChange(of: auth.needsSignIn) { _, needed in
+                if needed && signUp == nil { withAnimation(.easeOut(duration: 0.3)) { signUp = .phone } }
+            }
+            #if DEBUG
+            // launch with -crop to open the crop screen straight away, on the sample photo
+            .fullScreenCover(isPresented: .constant(CommandLine.arguments.contains("-crop"))) {
+                if let image = SamplePhotos.onboarding?.uiImage {
+                    PhotoCropView(image: image, onCancel: {}, onDone: { _ in })
+                }
+            }
+            #endif
             .preferredColorScheme(.light) // designs are light-only for now
             #if DEBUG
             .task {

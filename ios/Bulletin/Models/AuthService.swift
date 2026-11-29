@@ -12,6 +12,9 @@ final class AuthService {
     /// Handed back by Firebase when a code is sent; the code the person types is checked against it.
     private var verificationID: String?
     private var started = false
+    /// Someone who signed up before has no sign-in on this phone any more (a reinstall, an OS update, an expired
+    /// session). The app asks them to sign in again rather than letting posts pile up that can't be saved.
+    var needsSignIn = false
 
     /// Call once the app is up, never from `App.init`: Firebase Auth looks for the running app the first time it is
     /// used, and at that early moment there isn't one yet, so phone sign-in fails with "notification not forwarded".
@@ -59,6 +62,7 @@ final class AuthService {
         } else {
             uid = try await Auth.auth().signIn(with: credential).user.uid
         }
+        needsSignIn = false
     }
 
     func signOut() {

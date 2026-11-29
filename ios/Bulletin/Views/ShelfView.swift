@@ -280,6 +280,8 @@ struct MonthSheet: View {
 /// What the shelf shows before any month has ended: a few blank covers waiting, with this month in front, still open.
 struct ShelfEmptyState: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Tapping this month's card takes you to it: the board.
+    var onOpen: () -> Void = {}
     @State private var landed = false
 
     private static let monthFormat: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MMM"; return f }()
@@ -303,12 +305,12 @@ struct ShelfEmptyState: View {
                 .font(.system(size: 30, weight: .heavy)).tracking(-0.9)
                 .multilineTextAlignment(.center)
                 .padding(.top, 16)
-            Text("\(Self.longFormat.string(from: now)) is still open. When a month ends, it lands here as a cover you can name and flip back through.")
+            Text("\(Self.longFormat.string(from: now)) is still in progress. When a month is over, it lands here on your shelf as an edition you can name and flip back through.")
                 .font(.system(size: 15))
                 .foregroundStyle(.black.opacity(0.55))
                 .multilineTextAlignment(.center)
                 .padding(.top, 10).padding(.horizontal, 12)
-            Text("\(Self.longFormat.string(from: now)) seals \(Self.dayFormat.string(from: sealsOn))")
+            Text("\(Self.longFormat.string(from: now)) Seals \(Self.dayFormat.string(from: sealsOn))")
                 .font(Typo.pixel(12))
                 .foregroundStyle(.black.opacity(0.45))
                 .padding(.top, 16)
@@ -327,7 +329,10 @@ struct ShelfEmptyState: View {
         ZStack {
             ghost.rotationEffect(.degrees(landed ? -7 : -2)).offset(x: landed ? -10 : 0, y: landed ? -74 : -20).opacity(0.55)
             ghost.rotationEffect(.degrees(landed ? 5 : 1)).offset(x: landed ? 12 : 0, y: landed ? -38 : -10).opacity(0.8)
-            current.rotationEffect(.degrees(landed ? -1.5 : 0)).offset(y: landed ? 18 : 0)
+            Button(action: onOpen) { current }
+                .buttonStyle(PressableStyle())
+                .rotationEffect(.degrees(landed ? -1.5 : 0)).offset(y: landed ? 18 : 0)
+                .accessibilityLabel("This month, in progress. Open your board.")
         }
         .scaleEffect(0.9)
     }
@@ -357,7 +362,8 @@ struct ShelfEmptyState: View {
             .padding(.leading, 12)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .offset(y: 2)
-            Text("open now")
+            Label("Open", systemImage: "arrow.right")
+                .labelStyle(TrailingIconLabel())
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 11).padding(.vertical, 6)
                 .background(.black, in: Capsule())
@@ -370,9 +376,18 @@ struct ShelfEmptyState: View {
     }
 }
 
+/// "Open →": the icon after the words.
+private struct TrailingIconLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.title; configuration.icon.imageScale(.small) }
+    }
+}
+
 /// The shelf: sealed months in a cascade. A card is straight near the middle of the screen and tilts, shrinks and
 /// fades the further it sits from there, so the stack feels like it is being flipped through.
 struct ShelfView: View {
+    /// Goes to the board (the month that is still open).
+    var onOpenCurrent: () -> Void = {}
     @Environment(ProfileStore.self) private var profile
     @Environment(ShelfStore.self) private var shelf
     @State private var showSettings = false
@@ -424,7 +439,7 @@ struct ShelfView: View {
                     .ignoresSafeArea()
             }
 
-            if months.isEmpty { ShelfEmptyState() }
+            if months.isEmpty { ShelfEmptyState(onOpen: onOpenCurrent) }
 
             Text("Shelf")
                 .font(.system(size: 26, weight: .bold))

@@ -70,6 +70,9 @@ struct IntroView: View {
             .onTapGesture { skipTick += 1 }
         }
         .ignoresSafeArea()
+        // a soft tick as each word lands, and a firmer one for the closing lines
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.45), trigger: shown)
+        .sensoryFeedback(.impact(weight: .light), trigger: endShown)
         .task { await play() }
     }
 

@@ -32,7 +32,8 @@ private enum Step { case phone, code, name, username, photo, birthday, done }
 struct SignUpView: View {
     let method: SignUpMethod
     let onBack: () -> Void
-    let onFinish: () -> Void
+    /// Called at the end. `true` when someone signed in to an account they already had.
+    let onFinish: (_ returning: Bool) -> Void
 
     @Environment(ProfileStore.self) private var profile
     @Environment(AuthService.self) private var auth
@@ -158,7 +159,7 @@ struct SignUpView: View {
             case .done:
                 Button {
                     profile.adopt(model, method: method)
-                    onFinish()
+                    onFinish(false)
                 } label: { CapsuleLabel(title: "Start your Bulletin", style: .solid) }.buttonStyle(PressableStyle())
             default:
                 Button {
@@ -187,7 +188,7 @@ struct SignUpView: View {
         Task {
             if let remote = try? await service.loadProfile(uid: uid) {
                 profile.restore(remote, phone: model.phone)
-                onFinish()
+                onFinish(true)
             } else {
                 go(1)
             }
@@ -393,12 +394,6 @@ struct CodeStep: View {
             VStack(alignment: .leading, spacing: 14) {
                 ZStack {
                     // one hidden field takes the typing (and the code from Messages); the boxes just show it
-                    TextField("", text: $model.code)
-                        .keyboardType(.numberPad)
-                        .textContentType(.oneTimeCode)
-                        .focused($focused)
-                        .frame(width: 1, height: 1)
-                        .opacity(0.01)
                     HStack(spacing: 9) {
                         ForEach(0..<6, id: \.self) { i in
                             let chars = Array(model.code)
@@ -415,8 +410,18 @@ struct CodeStep: View {
                         }
                     }
                     .modifier(Shake(animatableData: shake))
-                    .contentShape(.rect)
-                    .onTapGesture { focused = true }
+                    // the field that takes the typing sits on top of the boxes, full size but invisible: iOS only offers
+                    // the code from Messages (above the keyboard) for a field it can see
+                    .overlay {
+                        TextField("", text: $model.code)
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                            .focused($focused)
+                            .foregroundStyle(.clear)
+                            .tint(.clear)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityLabel("Verification code")
+                    }
                 }
                 Group {
                     if wrong {
@@ -748,5 +753,5 @@ private struct DoneStep: View {
     }
 }
 
-#Preview("Phone") { SignUpView(method: .phone, onBack: {}, onFinish: {}).environment(ProfileStore()).environment(AuthService()).environment(ProfileService()) }
-#Preview("Apple") { SignUpView(method: .apple, onBack: {}, onFinish: {}).environment(ProfileStore()).environment(AuthService()).environment(ProfileService()) }
+#Preview("Phone") { SignUpView(method: .phone, onBack: {}, onFinish: { _ in }).environment(ProfileStore()).environment(AuthService()).environment(ProfileService()) }
+#Preview("Apple") { SignUpView(method: .apple, onBack: {}, onFinish: { _ in }).environment(ProfileStore()).environment(AuthService()).environment(ProfileService()) }

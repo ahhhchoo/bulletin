@@ -297,11 +297,11 @@ private struct SharedEmptyState: View {
             Spacer(minLength: 96)
             pile
                 .frame(height: 300)
-            Text("It’s quiet in here.")
+            Text("It’s quiet here")
                 .font(.system(size: 30, weight: .heavy))
                 .tracking(-0.9)
                 .padding(.top, 14)
-            Text("When friends add you, their latest photos, notes and entries land here.")
+            Text("When friends add you to their guest list, you’ll be able to see their latest photos, notes, and entries here.")
                 .font(.system(size: 15))
                 .foregroundStyle(.black.opacity(0.55))
                 .multilineTextAlignment(.center)
@@ -322,7 +322,7 @@ private struct SharedEmptyState: View {
                     .background(.black, in: Capsule())
             }
             .buttonStyle(PressableStyle())
-            Text("One link, one person, good for a week")
+            Text("Once you send a link, your friend has one week to accept.")
                 .font(.system(size: 13))
                 .foregroundStyle(.black.opacity(0.45))
                 .padding(.top, 12)

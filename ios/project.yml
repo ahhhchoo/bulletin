@@ -27,6 +27,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bananalab.bulletin
+        # signing: Alina Chiu's personal team (kept here so regenerating the project doesn't lose it)
+        DEVELOPMENT_TEAM: 8CKP5JQ4RF
+        CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

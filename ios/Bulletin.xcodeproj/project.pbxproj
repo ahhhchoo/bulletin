@@ -34,6 +34,7 @@
 		8C9B43F02C38DA97A4B69ADF /* BoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E49F1DDB15B3C276A787FC /* BoardView.swift */; };
 		8CF83361F92AF840371CD4C7 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD454554D33728F308F5EA68 /* RootTabView.swift */; };
 		92F19270B56A575016517A27 /* NoteViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3D08B3F66B015159EF0C00 /* NoteViews.swift */; };
+		93F8FE91A53E9B7F08EB7C2F /* PhotoCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E532059A7FBD6EBC8B4ED56 /* PhotoCropView.swift */; };
 		95E025FC47FB5F0B5BEF39D8 /* PhotoDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0990B3E592F02352A40D4680 /* PhotoDetailView.swift */; };
 		9A4C4E8E796624FF2D395A77 /* MediaCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F4069F4E02A4401092B7D6 /* MediaCache.swift */; };
 		9DE34DB212A358984BAA6B63 /* StickerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A20E413A2C6D425E8F233A9 /* StickerStore.swift */; };
@@ -55,6 +56,7 @@
 		E9BCD2D50B91045246B12922 /* FriendBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459C66B2917D97F2127D53D9 /* FriendBoardView.swift */; };
 		F27FEA7B1884432FA28D0C43 /* BoardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CADE96FC36F34D72D340C2D /* BoardStore.swift */; };
 		F6A599D3FC2948B5394F6D60 /* PostInteractions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0DA46D4ED66C1C00ED758F /* PostInteractions.swift */; };
+		F6D74A98AF1023DAC9BCE53D /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D71DE69BA642DEE8EBBD071 /* Outbox.swift */; };
 		FC3B55896C6CB9B42BA67684 /* ProfileService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D713036B92C41D869AB9D16 /* ProfileService.swift */; };
 		FF783DC61DBA9D193AC5EDC2 /* MediaProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE29FDD9612AFE445AF2FF14 /* MediaProcessor.swift */; };
 /* End PBXBuildFile section */
@@ -70,6 +72,7 @@
 		37C312A0A792F70ADFDA0806 /* StickerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerViews.swift; sourceTree = "<group>"; };
 		37F60256F48D4205B64D8BE4 /* NotesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesStore.swift; sourceTree = "<group>"; };
 		383CD9C7F764E2DB7988B4A5 /* ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStore.swift; sourceTree = "<group>"; };
+		3E532059A7FBD6EBC8B4ED56 /* PhotoCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCropView.swift; sourceTree = "<group>"; };
 		459C66B2917D97F2127D53D9 /* FriendBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendBoardView.swift; sourceTree = "<group>"; };
 		48ABC60A777A4FD681E765CE /* TipViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipViews.swift; sourceTree = "<group>"; };
 		4F5759AE0A9FEF01DA12A6A7 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
@@ -81,6 +84,7 @@
 		82D8F80390D099477F9215C6 /* BoardCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardCalendar.swift; sourceTree = "<group>"; };
 		8A20E413A2C6D425E8F233A9 /* StickerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerStore.swift; sourceTree = "<group>"; };
 		8D561ABDD7925727E576172F /* PostComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostComposerView.swift; sourceTree = "<group>"; };
+		8D71DE69BA642DEE8EBBD071 /* Outbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outbox.swift; sourceTree = "<group>"; };
 		92D35616BE0DD42E577AA608 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		9E9F358CD8074A33AB591EAA /* NewMonthEmptyState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewMonthEmptyState.swift; sourceTree = "<group>"; };
 		A3CEEDD87AFC5C714369D9DC /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -143,6 +147,7 @@
 				EE29FDD9612AFE445AF2FF14 /* MediaProcessor.swift */,
 				D32271B10EA95583EEBA7FE8 /* MediaStorage.swift */,
 				37F60256F48D4205B64D8BE4 /* NotesStore.swift */,
+				8D71DE69BA642DEE8EBBD071 /* Outbox.swift */,
 				B2BA06A12AE49FA50459336A /* PostService.swift */,
 				6D713036B92C41D869AB9D16 /* ProfileService.swift */,
 				383CD9C7F764E2DB7988B4A5 /* ProfileStore.swift */,
@@ -187,6 +192,7 @@
 				9E9F358CD8074A33AB591EAA /* NewMonthEmptyState.swift */,
 				CE3D08B3F66B015159EF0C00 /* NoteViews.swift */,
 				610A4C7D810E66D9841718D0 /* PastPostPicker.swift */,
+				3E532059A7FBD6EBC8B4ED56 /* PhotoCropView.swift */,
 				0990B3E592F02352A40D4680 /* PhotoDetailView.swift */,
 				8D561ABDD7925727E576172F /* PostComposerView.swift */,
 				CF0DA46D4ED66C1C00ED758F /* PostInteractions.swift */,
@@ -252,6 +258,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					8AC9E1D40EABF6FD09231567 = {
+						DevelopmentTeam = 8CKP5JQ4RF;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = FFC725E11588FF852F6E3938 /* Build configuration list for PBXProject "Bulletin" */;
@@ -316,7 +326,9 @@
 				1091CD47508DE8CC92931981 /* NewMonthEmptyState.swift in Sources */,
 				92F19270B56A575016517A27 /* NoteViews.swift in Sources */,
 				A14EAB52335DDF0C0A266A9A /* NotesStore.swift in Sources */,
+				F6D74A98AF1023DAC9BCE53D /* Outbox.swift in Sources */,
 				6F132531FB1FE8318B13F782 /* PastPostPicker.swift in Sources */,
+				93F8FE91A53E9B7F08EB7C2F /* PhotoCropView.swift in Sources */,
 				95E025FC47FB5F0B5BEF39D8 /* PhotoDetailView.swift in Sources */,
 				E70D9EDF9EC8A05192760501 /* PostComposerView.swift in Sources */,
 				F6A599D3FC2948B5394F6D60 /* PostInteractions.swift in Sources */,
@@ -350,6 +362,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 8CKP5JQ4RF;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Bulletin;
@@ -495,6 +509,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 8CKP5JQ4RF;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Bulletin;
