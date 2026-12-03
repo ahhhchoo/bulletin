@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel wave: color options</title>
+<style>
+  body{margin:0;background:#e9e9eb;color:#111;font:14px/1.4 -apple-system,system-ui,sans-serif;padding:24px}
+  h1{font-size:18px;margin:0 0 12px}
+  .controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:20px}
+  button{font:inherit;border:0;border-radius:999px;padding:7px 14px;background:#fff;cursor:pointer}
+  button[aria-pressed=true]{background:#111;color:#fff}
+  .grid{display:flex;flex-wrap:wrap;gap:20px}
+  figure{margin:0;width:320px}
+  figcaption{margin-top:8px} figcaption b{display:block} figcaption span{color:#666}
+  .card{position:relative;width:320px;height:269px;border:0;padding:0;border-radius:0 0 19px 19px;background:#f5f5f5;overflow:hidden;display:block}
+  canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .t{position:absolute;font:700 21px -apple-system,sans-serif;left:13px;top:42px}
+  .m,.b{font-family:ui-monospace,"JetBrains Mono",Menlo,monospace}
+  .m{position:absolute;right:21px;top:48px;color:#0006;font-size:14px}
+  .b{position:absolute;font-size:9.5px;background:#fff;border-radius:13px;padding:12px 14px;text-align:left}
+  .r{background:#0000000d;color:#0007;right:21px}
+</style></head><body>
+<h1>Pixel wave: color options</h1>
+<div class="controls">
+  <div id="strength">Strength: </div>
+  <button id="replay">Replay all</button>
+  <label><input type="checkbox" id="loop" checked> Loop</label>
+  <label><input type="checkbox" id="sparks" checked> Sparks</label>
+</div>
+<div class="grid" id="grid"></div>
+<script>
+const options = [
+  ["A · Bulletin blue", "The app's blue, fading to pale blue", ["#0078fc","#5aa6fd","#a9cdfc","#5aa6fd"]],
+  ["B · Ink navy", "The navy behind the “into” card", ["#245399","#4f78b5","#8fa8cf","#c3d0e6"]],
+  ["C · Blue grey", "Quietest with some color", ["#8c9bb3","#aab6c9","#c5cedc","#97a8c4"]],
+  ["D · Greys", "No color at all", ["#8e8e93","#aeaeb2","#c7c7cc","#a1a1a6"]],
+  ["E · Blue and grey", "Mostly grey, flecks of blue", ["#b4b8c0","#0078fc","#c7c7cc","#9aa4b5"]],
+  ["F · Blue and mint", "Blue with the sticky-note green", ["#0078fc","#7fc4e8","#aee0ce","#7fc4e8"]],
+  ["Chosen · A + F", "In the app at Whisper: blue to pale blue, with a little mint", ["#0078fc","#5aa6fd","#a9cdfc","#aee0ce","#7fc4e8","#a9cdfc","#5aa6fd"]],
+  ["Before", "The first version, at full strength", ["#a878ff","#da64f0","#ff76c8","#8a6cf0","#c898ff","#f05cac","#b65ce8"]],
+];
+const strengths = {Whisper:.3, Soft:.5, Medium:.7, Full:1};
+let strength = "Whisper", start = performance.now();
+const D = 1800, P = 3*320/402, W = 320, H = 269, K = 320/402;
+const order = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
+const rgb = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const smooth = x => { const t=Math.min(1,Math.max(0,x)); return t*t*(3-2*t); };
+const chance = (x,y,b) => { const v=Math.sin(x*12.9898+y*78.233+b*37.719)*43758.5453; return v-Math.floor(v); };
+
+const cards = options.map(([name,note,colors])=>{
+  const f = document.createElement("figure");
+  f.innerHTML = `<button class="card" aria-label="Replay ${name}">
+    <div class="t">Prompts</div><div class="m">December</div>
+    <div class="b" style="left:13px;top:90px">Currently into:</div>
+    <div class="b r" style="top:110px">Tap to set it</div>
+    <div class="b" style="left:13px;top:152px">This month: What’s something<br>you’d like to remember?</div>
+    <div class="b r" style="top:204px;border:1px dashed #0003">Add an answer...</div>
+    <canvas></canvas></button><figcaption><b>${name}</b><span>${note}</span></figcaption>`;
+  grid.append(f);
+  const c = f.querySelector("canvas"); c.width=W*2; c.height=H*2;
+  const x = c.getContext("2d"); x.scale(2,2);
+  const card = {x, colors: colors.map(rgb), start: null};
+  f.querySelector(".card").onclick = ()=>card.start=performance.now();
+  return card;
+});
+
+function draw({x,colors}, p){
+  x.clearRect(0,0,W,H);
+  if (p>=1) return;
+  const s = strengths[strength], ox=W/2, oy=H-24*K;
+  const reach = Math.hypot(W*.4,H)+90*K, front = reach*smooth(p);
+  const fade = 1-smooth((p-.65)/.35), beat=Math.floor(p*14);
+  for(let r=0;r<H/P;r++) for(let c=0;c<W/P;c++){
+    const dx=(c*P+P/2-ox)*.72, dy=r*P+P/2-oy, d=Math.hypot(dx,dy), a=Math.atan2(dy,dx);
+    const sway=8*K*(.6*Math.sin(2*a+p*5)+.4*Math.sin(3*a-p*7));
+    const ahead=(d-front+sway)/K;
+    // quieter strengths also have a thinner tail and fewer sparks
+    const tail=50+70*s;
+    const band = ahead>=0 ? 1-smooth(ahead/30) : Math.pow(1-Math.min(1,-ahead/tail),2);
+    let al = order[(r%4)*4+c%4] <= band*.9 ? (.35+.5*band)*fade : 0;
+    if(sparks.checked && chance(c,r,beat) > 1-.015*s) al=Math.max(al,(1-smooth((Math.abs(ahead)-20)/70))*fade);
+    al*=s;
+    if(al<.03) continue;
+    let turn=a/(2*Math.PI)+p*.4+d/K*.0015; turn-=Math.floor(turn);
+    const at=turn*colors.length, i=Math.floor(at)%colors.length, t=at-Math.floor(at);
+    const A=colors[i], B=colors[(i+1)%colors.length];
+    x.fillStyle=`rgba(${A.map((v,k)=>Math.round(v+(B[k]-v)*t))},${al})`;
+    x.fillRect(c*P,r*P,P,P);
+  }
+}
+
+for (const name of Object.keys(strengths)){
+  const b=document.createElement("button"); b.textContent=name; b.style.marginRight="6px";
+  b.setAttribute("aria-pressed", name===strength);
+  b.onclick=()=>{ strength=name; [...document.querySelectorAll("#strength button")].forEach(o=>o.setAttribute("aria-pressed",o===b)); replayAll(); };
+  document.getElementById("strength").append(b);
+}
+function replayAll(){ start=performance.now(); cards.forEach(c=>c.start=null); }
+replay.onclick=replayAll;
+function tick(now){
+  if(loop.checked && now-start > D+900) replayAll();
+  for(const card of cards) draw(card, Math.max(0,(now-(card.start??start))/D));
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script></body></html>

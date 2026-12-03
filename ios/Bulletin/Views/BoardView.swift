@@ -112,6 +112,10 @@ private struct BoardScroller: View {
     /// the page has to be this much taller for the masthead to be able to tuck fully away.
     @State private var topInset: CGFloat = 0
     @State private var position: ScrollPosition
+    /// The pixel wave plays when the prompts are pulled down. It is armed once the card has tucked right away, so
+    /// small scrolls near the top don't replay it.
+    @State private var waveArmed = false
+    @State private var waveStart: Date?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -135,6 +139,12 @@ private struct BoardScroller: View {
                     g.contentOffset.y + g.contentInsets.top
                 } action: { _, y in
                     offset = y
+                    if y >= Mast.range - 1 {
+                        waveArmed = true
+                    } else if waveArmed, y < Mast.range * 0.6 {
+                        waveArmed = false
+                        if !reduceMotion { waveStart = .now }
+                    }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
                 // the tips: "into" starts with the masthead already open (a jump, not a scroll, so a new person never
@@ -176,8 +186,24 @@ private struct BoardScroller: View {
                     position.scrollTo(y: offset < Mast.range / 2 ? Mast.range : 0)
                 }
             }
+
+            // over the title bar too, and riding with the card as it scrolls
+            if let waveStart {
+                PixelWave(start: waveStart)
+                    .frame(height: Mast.openHeight)
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Mast.corner,
+                                                      bottomTrailingRadius: Mast.corner, style: .continuous))
+                    .offset(y: -offset)
+                    .ignoresSafeArea(edges: .top)
+                    .task(id: waveStart) {
+                        try? await Task.sleep(for: .seconds(PixelWave.duration))
+                        if !Task.isCancelled { self.waveStart = nil }
+                    }
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        // a soft tap as the wave sets off (not when it clears)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: waveStart) { _, new in new != nil }
     }
 
     private var sheet: some View {
