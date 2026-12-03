@@ -9,6 +9,7 @@ struct RootTabView: View {
     @Environment(AuthService.self) private var auth
     @Environment(ProfileStore.self) private var profile
     @Environment(PostService.self) private var postService
+    @Environment(AccountService.self) private var account
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -66,6 +67,11 @@ struct RootTabView: View {
                 board.disconnect()
             }
         }
+        // the block list follows the account
+        .task(id: auth.uid) {
+            if let uid = auth.uid, let blocked = try? await account.blocked(uid: uid) { friends.blocked.formUnion(blocked) }
+        }
+        .onChange(of: friends.blocked, initial: true) { _, blocked in notes.blocked = blocked }
         // a finished month is waiting to be sealed: bring its posts down and ask for a name and a cover
         .task(id: nextSeal) {
             guard let key = nextSeal, let uid = auth.uid, sealing == nil else { return }

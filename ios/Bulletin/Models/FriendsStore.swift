@@ -85,9 +85,22 @@ final class FriendsStore {
         guests = []
         addBack = nil
         activity = []
+        blocked = []
     }
 
     func markActivityRead() { for i in activity.indices { activity[i].unread = false } }
+
+    /// People you have blocked. They are left out everywhere until you unblock them.
+    var blocked: Set<String> = []
+
+    func block(_ person: String) {
+        blocked.insert(person)
+        guests.removeAll { $0.name == person }
+        activity.removeAll { $0.who == person }
+        if addBack?.name == person { addBack = nil }
+    }
+
+    func unblock(_ person: String) { blocked.remove(person) }
 
     /// What each friend has on their board (placeholder content until real boards exist).
     private(set) var boards: [Friend.ID: [BoardDay]] = [:]
@@ -127,8 +140,9 @@ final class FriendsStore {
     var isFull: Bool { guestCount >= Self.guestCap }
 
     /// Friends with news first (keeping their order), then everyone else.
-    var ordered: [Friend] { friends.filter(\.hasNew) + friends.filter { !$0.hasNew } }
-    var withNews: [Friend] { friends.filter(\.hasNew) }
+    var ordered: [Friend] { visible.filter(\.hasNew) + visible.filter { !$0.hasNew } }
+    private var visible: [Friend] { friends.filter { !blocked.contains($0.name) } }
+    var withNews: [Friend] { visible.filter(\.hasNew) }
 
     func addBackTapped() {
         guard !isFull, addBack != nil else { return }
@@ -139,7 +153,7 @@ final class FriendsStore {
     /// Add someone by username from the Edit sheet. Does nothing when the list is full or they are already on it.
     func addGuest(name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !isFull, !guests.contains(where: { $0.name.lowercased() == name.lowercased() }) else { return }
+        guard !name.isEmpty, !isFull, !blocked.contains(where: { $0.lowercased() == name.lowercased() }), !guests.contains(where: { $0.name.lowercased() == name.lowercased() }) else { return }
         guests.append(Guest(name: name, colorIndex: guests.count))
     }
 

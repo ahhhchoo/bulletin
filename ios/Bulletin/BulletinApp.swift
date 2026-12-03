@@ -13,6 +13,7 @@ struct BulletinApp: App {
     @State private var postService = PostService()
     @State private var auth = AuthService()
     @State private var profileService = ProfileService()
+    @State private var accountService = AccountService()
 
     @AppStorage("introDone") private var introDone = false
     @State private var showIntro: Bool
@@ -20,10 +21,15 @@ struct BulletinApp: App {
 
     init() {
         // Someone who has already signed up opens straight to their own (empty until it loads) board, not the sample one.
-        let board = BoardStore(), friendsStore = FriendsStore(), shelfStore = ShelfStore()
+        let board = BoardStore(), shelfStore = ShelfStore()
+        var friendsStore = FriendsStore()
         if UserDefaults.standard.bool(forKey: "introDone") {
             board.startFresh(); friendsStore.startFresh(); shelfStore.startFresh()
         }
+        #if DEBUG
+        // -sampleFriends keeps the made-up friends, to try the friends screens
+        if CommandLine.arguments.contains("-sampleFriends") { friendsStore = FriendsStore() }
+        #endif
         _store = State(initialValue: board)
         _friends = State(initialValue: friendsStore)
         _shelf = State(initialValue: shelfStore)
@@ -56,6 +62,7 @@ struct BulletinApp: App {
                     .environment(auth)
                     .environment(profileService)
                     .environment(postService)
+                    .environment(accountService)
                 if showIntro {
                     IntroView { method in
                         withAnimation(.easeOut(duration: 0.35)) { signUp = method }
@@ -86,6 +93,12 @@ struct BulletinApp: App {
             // account (and its posts) back
             .onChange(of: auth.needsSignIn) { _, needed in
                 if needed && signUp == nil { withAnimation(.easeOut(duration: 0.3)) { signUp = .phone } }
+            }
+            // signed out, or the account was deleted: back to the very beginning
+            .onChange(of: auth.leftCount) {
+                introDone = false
+                signUp = nil
+                withAnimation(.easeOut(duration: 0.35)) { showIntro = true }
             }
             #if DEBUG
             // launch with -crop to open the crop screen straight away, on the sample photo

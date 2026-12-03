@@ -19,8 +19,11 @@ final class NotesStore {
     private var byPost: [Post.ID: [PostNote]] = [:]
     private var seeded = false
 
-    func notes(_ post: Post.ID) -> [PostNote] { byPost[post] ?? [] }
-    func count(_ post: Post.ID) -> Int { byPost[post]?.count ?? 0 }
+    /// Notes from these people are not shown (set from the block list).
+    var blocked: Set<String> = []
+
+    func notes(_ post: Post.ID) -> [PostNote] { (byPost[post] ?? []).filter { !blocked.contains($0.by) } }
+    func count(_ post: Post.ID) -> Int { notes(post).count }
 
     /// One note per person per photo: writing again replaces yours.
     func addMine(_ text: String, to post: Post.ID) {

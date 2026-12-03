@@ -5,6 +5,7 @@ rules_version = '2';
 // users/{uid}        private: name and birthday. Only you.
 // profiles/{uid}     public: username and photo. Any signed-in person can read it (tightened to friends later).
 // boards/{uid}_{month} a month: what you are into, and once sealed its title and cover. Sealed months can't gain posts.
+// reports/{id}       a report of a person or post. Write only.
 // posts/{id}         a post: owner, month, day, text, and where its pictures are. Owner only for now.
 // prompts/{yyyy-MM}  the month's question. Read only.
 // usernames/{name}   one document per taken username: this is what makes names unique. Created once, never edited.
@@ -37,6 +38,24 @@ service cloud.firestore {
         && request.resource.data.birthday is timestamp
         && request.resource.data.birthday <= request.time - duration.value(4748, 'd');
       allow delete: if isOwner(uid);
+    }
+
+    // ---- who you have blocked ----
+    match /users/{uid}/blocks/{person} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(['createdAt']);
+    }
+
+    // ---- reports ----
+    // Written from the app, read only in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reporterId', 'person', 'postId', 'reason', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.person is string && request.resource.data.person.size() <= 128
+        && (!('postId' in request.resource.data) || (request.resource.data.postId is string && request.resource.data.postId.size() <= 64))
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 200;
+      allow read, update, delete: if false;
     }
 
     // ---- public profile ----
@@ -127,7 +146,8 @@ service cloud.firestore {
           // a sealed month can only be renamed or get a new cover
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'cover', 'updatedAt'])
         );
-      // a board is never deleted from the app
+      // only deleting your account removes a board
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
 
     // ---- the monthly prompt ----

@@ -5,6 +5,7 @@ import SwiftUI
 /// "keep things you want to remember," with the photo, then adds the last line and scrolls all the way up to sign-in.
 /// The pieces are the board's real components. Tap anywhere to skip ahead.
 struct IntroView: View {
+    @State private var legal: LegalDocument?
     /// Called when someone chooses how to continue. Apple's own sign-in isn't wired up yet.
     let onFinish: (SignUpMethod) -> Void
 
@@ -185,11 +186,14 @@ struct IntroView: View {
             }
             .buttonStyle(PressableStyle())
 
-            // The two names will open the real pages once they exist.
-            (Text("By pressing on “Continue with…” you agree to our ")
-             + Text("Terms of Service").underline()
-             + Text(" and ")
-             + Text("Privacy Policy").underline())
+            Text("By pressing on “Continue with…” you agree to our [Terms of Service](bulletin://terms) and [Privacy Policy](bulletin://privacy)")
+                .tint(.black.opacity(0.7))
+                .underline()
+                .environment(\.openURL, OpenURLAction { url in
+                    legal = url.host() == "terms" ? .terms : .privacy
+                    return .handled
+                })
+                .sheet(item: $legal) { LegalView(document: $0) }
                 .font(.system(size: 12))
                 .foregroundStyle(.black.opacity(0.45))
                 .multilineTextAlignment(.center)

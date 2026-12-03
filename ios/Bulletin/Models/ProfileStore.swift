@@ -64,6 +64,12 @@ import SwiftUI
         save()
     }
 
+    /// Back to nobody (after the account is deleted).
+    func reset() {
+        username = ""; first = ""; last = ""; phone = ""; birthday = nil; photo = nil
+        signedUpWith = .phone; usernameChangedAt = nil
+    }
+
     // MARK: saving
 
     private static var photoURL: URL? {

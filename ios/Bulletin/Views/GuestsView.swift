@@ -16,7 +16,7 @@ struct GuestsPage: View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
         let onList = Set(friends.guests.map { $0.name.lowercased() })
-        return Friend.names.filter { $0.lowercased().contains(q) && !onList.contains($0.lowercased()) }
+        return Friend.names.filter { $0.lowercased().contains(q) && !onList.contains($0.lowercased()) && !friends.blocked.contains($0) }
     }
 
     var body: some View {
@@ -184,7 +184,7 @@ struct GuestsPage: View {
                     ForEach(matches, id: \.self) { name in
                         row(name: name, color: Friend.color(at: friends.guestCount), trailing: addButton(name))
                     }
-                    if matches.isEmpty {
+                    if matches.isEmpty && !friends.blocked.contains(where: { $0.lowercased() == typed.lowercased() }) {
                         row(name: typed, color: Color(white: 0.851), trailing: addButton(typed, label: "Invite"))
                     }
                 }

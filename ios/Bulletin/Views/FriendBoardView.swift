@@ -65,6 +65,10 @@ struct FriendBoardView: View {
                     openPost = nil
                 }
                 .transition(.opacity)
+                .overlay(alignment: .topTrailing) {
+                    SafetyMenu(person: friend.name, postID: post.id.uuidString, tint: .white, onBlocked: onClose)
+                        .padding(.trailing, 14).padding(.top, -7)
+                }
             }
         }
         .onChange(of: isBusy) { _, v in busy = v }
@@ -141,6 +145,7 @@ struct FriendBoardView: View {
                 }
                 .buttonStyle(PressableStyle())
             }
+            SafetyMenu(person: friend.name, onBlocked: onClose)
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: 17, weight: .regular)).foregroundStyle(.black)
                     .frame(width: 40, height: 40)

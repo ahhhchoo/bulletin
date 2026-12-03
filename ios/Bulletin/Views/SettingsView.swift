@@ -10,6 +10,13 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: ProfileField?
     @State private var pickerItem: PhotosPickerItem?
+    @Environment(BoardStore.self) private var board
+    @Environment(FriendsStore.self) private var friends
+    @Environment(ShelfStore.self) private var shelf
+    @State private var legal: LegalDocument?
+    @State private var showBlocked = false
+    @State private var deleting = false
+    @State private var confirmingSignOut = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -38,6 +45,37 @@ struct SettingsView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 44)
                         .padding(.top, 18)
+
+                    VStack(spacing: 0) {
+                        linkRow("Blocked people") { showBlocked = true }
+                        divider
+                        linkRow("Privacy Policy") { legal = .privacy }
+                        divider
+                        linkRow("Terms of Service") { legal = .terms }
+                    }
+                    .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 28)
+
+                    Button("Sign out") { confirmingSignOut = true }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .frame(minHeight: 44)
+                        .padding(.top, 24)
+                        // on the button itself, so the dialog points at it
+                        .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                            Button("Sign out", role: .destructive, action: signOut)
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Your board stays saved. Sign in with your phone number to get it back.")
+                        }
+
+                    Button("Delete account") { deleting = true }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.red)
+                        .frame(minHeight: 44)
+                        .padding(.top, 4)
                 }
                 .padding(.top, 70)
                 .padding(.bottom, 60)
@@ -59,9 +97,48 @@ struct SettingsView: View {
         .fullScreenCover(item: $editing) { field in
             EditProfileView(field: field)
         }
+        .sheet(item: $legal) { LegalView(document: $0) }
+        .sheet(isPresented: $showBlocked) { BlockedListView() }
+        .fullScreenCover(isPresented: $deleting) { DeleteAccountView(onDeleted: forgetEverything) }
+    }
+
+    private func signOut() {
+        AccountService.forgetProfile()
+        backToIntro()
+    }
+
+    /// The account is gone: clear the phone and go back to the intro.
+    private func forgetEverything() {
+        AccountService.wipeDevice()
+        deleting = false
+        backToIntro()
+    }
+
+    /// The profile is cleared before signing out, so the app doesn't think they need to sign back in.
+    private func backToIntro() {
+        profile.reset()
+        friends.startFresh()
+        shelf.startFresh()
+        board.startFresh()
+        dismiss()
+        auth.leave()
     }
 
     // MARK: pieces
+
+    private func linkRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(.system(size: 17, weight: .medium))
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.black.opacity(0.25))
+            }
+            .padding(.horizontal, 18)
+            .frame(minHeight: 58)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
 
     private var topBar: some View {
         HStack {
@@ -335,4 +412,5 @@ struct EditProfileView: View {
 
 #Preview("Settings") {
     SettingsView().environment(ProfileStore()).environment(AuthService()).environment(ProfileService())
+        .environment(BoardStore()).environment(FriendsStore()).environment(ShelfStore()).environment(AccountService())
 }
