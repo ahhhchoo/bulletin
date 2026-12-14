@@ -21,6 +21,15 @@ final class AccountService {
                 try await file.delete()
             }
         }
+        // notes you left, and notes left for you
+        for field in ["authorId", "ownerId"] {
+            try await deleteAll(db.collection("notes").whereField(field, isEqualTo: uid))
+        }
+        // off everyone's lists, and everyone off theirs
+        for field in ["ownerId", "guestId"] {
+            try await deleteAll(db.collection("guests").whereField(field, isEqualTo: uid))
+            try await deleteAll(db.collection("slots").whereField(field, isEqualTo: uid))
+        }
         try await deleteAll(db.collection("users").document(uid).collection("blocks"))
         try await deleteAll(db.collection("usernames").whereField("uid", isEqualTo: uid))
         try await db.collection("profiles").document(uid).delete()
@@ -72,17 +81,18 @@ final class AccountService {
         try await db.collection("reports").document().setData(data)
     }
 
-    func block(uid: String, person: String) async throws {
+    func block(uid: String, person: String, name: String) async throws {
         try await db.collection("users").document(uid).collection("blocks").document(person)
-            .setData(["createdAt": FieldValue.serverTimestamp()])
+            .setData(["createdAt": FieldValue.serverTimestamp(), "name": name])
     }
 
     func unblock(uid: String, person: String) async throws {
         try await db.collection("users").document(uid).collection("blocks").document(person).delete()
     }
 
-    func blocked(uid: String) async throws -> Set<String> {
+    /// Who is blocked: their key, and the name to show for it.
+    func blocked(uid: String) async throws -> [String: String] {
         let snap = try await db.collection("users").document(uid).collection("blocks").getDocuments()
-        return Set(snap.documents.map(\.documentID))
+        return Dictionary(uniqueKeysWithValues: snap.documents.map { ($0.documentID, $0.data()["name"] as? String ?? $0.documentID) })
     }
 }

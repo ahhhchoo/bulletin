@@ -16,7 +16,9 @@ service firebase.storage {
 
     // post pictures: a JPEG, or a GIF and its small versions
     match /posts/{uid}/{file} {
-      allow read: if request.auth != null;      // tightened to friends once the guest list lives on the server
+      // you, and the people on your guest list
+      allow read: if request.auth != null && (request.auth.uid == uid
+        || firestore.exists(/databases/(default)/documents/guests/$(uid + '_' + request.auth.uid)));
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.size < 3 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|gif)');

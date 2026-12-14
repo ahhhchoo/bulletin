@@ -50,6 +50,18 @@ struct PostComposerView: View {
     @State private var uncropped: UIImage?
     private struct CropRequest: Identifiable { let id = UUID(); let image: UIImage }
     @State private var textHeight: CGFloat = 0      // rendered height of the text at sticky width
+    @State private var contentHeight: CGFloat = 0   // everything above the bottom bar, as laid out
+
+    /// The keyboard is up and room is short: tighten the spacing.
+    private var tight: Bool { available.height < 440 }
+
+    /// How much the card has to shrink so that it and everything around it fit above the keyboard.
+    private var fit: CGFloat {
+        guard !isPage, contentHeight > 0 else { return 1 }      // a page sizes itself
+        let around = contentHeight - pagerHeight * lastFit
+        return min(1, max(0.6, (available.height - around - 4) / pagerHeight))
+    }
+    @State private var lastFit: CGFloat = 1
 
     /// Set when editing an existing post: the composer opens with its text, on its day, and "Save" replaces it.
     private let editing: Post?
@@ -133,21 +145,27 @@ struct PostComposerView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                DayHeader(dayID: $dayID, isClip: isClip, editable: editing == nil)
+            // Drawn over an empty view that takes exactly the room there is, so tall content can never push the bar
+            // at the bottom down behind the keyboard.
+            Color.clear.overlay(alignment: .top) { VStack(spacing: 0) {
+                DayHeader(dayID: $dayID, isClip: isClip, editable: editing == nil, compact: tight)
                     .padding(.top, 2)
 
-                if answeringPrompt {
+                if answeringPrompt || editing?.isPromptAnswer == true {
                     promptBlock
-                        .padding(.top, 14)
+                        .padding(.top, tight ? 8 : 14)
                 }
 
                 pager
-                    .padding(.top, answeringPrompt ? 22 : 36)
+                    .scaleEffect(fit, anchor: .top)
+                    .frame(height: pagerHeight * fit, alignment: .top)
+                    .padding(.top, tight ? 12 : answeringPrompt ? 22 : 36)
                     .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { pagerTop = $0 }
 
                 // a sticky can become a whole page: say so, and let people open one straight away
-                if mode == .write && !isPage && !isEditingPhoto && editing == nil {
+                // (left out while answering with the keyboard up, to keep the card a readable size; long text still
+                // opens into a page by itself)
+                if mode == .write && !isPage && !isEditingPhoto && editing == nil && !(answeringPrompt && tight) {
                     Button {
                         pageByChoice = true
                         setPage(true)
@@ -159,14 +177,14 @@ struct PostComposerView: View {
                             .background(.white.opacity(0.7), in: Capsule())
                     }
                     .buttonStyle(PressableStyle())
-                    .padding(.top, 18)
+                    .padding(.top, tight ? 10 : 18)
                     .transition(.opacity)
                 }
-
-                Spacer(minLength: 0)
             }
-            // fill the space above the keyboard, top-aligned: a tall page then can't push the header up, and the
-            // measured size is the room on screen, not the size of what's in it
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Color("Paper"))
             .coordinateSpace(.named("composer"))
@@ -177,7 +195,7 @@ struct PostComposerView: View {
                     // always laid out (even when empty), so its top edge is where the room above the keyboard ends
                     Color.clear.frame(height: 0)
                         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { bottomBarTop = $0 }
-                    if mode == .write && !isPage && !isEditingPhoto { colorRow }
+                    if mode == .write && !isPage && !isEditingPhoto { colorRow.padding(.top, 12) }
                     if offersPicture {
                         modeSwitch
                             .frame(maxWidth: .infinity)
@@ -242,6 +260,7 @@ struct PostComposerView: View {
             }
             if new.count > PhotoMetrics.captionLimit { caption = String(new.prefix(PhotoMetrics.captionLimit)) }
         }
+        .onChange(of: fit, initial: true) { _, new in lastFit = new }
         .onChange(of: available) {
             // an opened page fills the room above the keyboard, whatever the device
             if isPage && paperSize.height > Metrics.stage1Height + 1 { paperSize = pageSize(stage: 2) }
@@ -828,6 +847,8 @@ private struct DayHeader: View {
     @Binding var dayID: Int
     let isClip: Bool
     var editable = true
+    /// Short of room: the timeline dots go, the day stays.
+    var compact = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -843,7 +864,9 @@ private struct DayHeader: View {
                     .frame(width: 8, height: 8)
                     .offset(y: 26.5)
             }
-            .frame(width: 8, height: 34.5, alignment: .top)
+            .frame(width: 8, height: compact ? 0 : 34.5, alignment: .top)
+            .opacity(compact ? 0 : 1)
+            .padding(.bottom, compact ? -8 : 0)
             .accessibilityHidden(true)
 
             if editable {

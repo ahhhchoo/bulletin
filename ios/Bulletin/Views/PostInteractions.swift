@@ -140,7 +140,10 @@ struct PostDetailView: View {
 
     var body: some View {
         // photos open the new way: a flat dark backdrop, a big portrait photo and friends' notes piling up under it
-        if isPhoto {
+        if case .journal = post.kind {
+            // an essay is for reading: the same full page as on your own board
+            JournalPage(post: post, onClose: onClose)
+        } else if isPhoto {
             PhotoDetailView(post: post, origin: origin, dayLabel: dayLabel, owner: owner, friendName: friendName, onClose: onClose)
         } else {
             stickyBody
@@ -234,8 +237,8 @@ struct PostDetailView: View {
 
 /// Folded notes open into a full page for reading, set in the same type as the card on the board.
 struct JournalPage: View {
-    @Environment(BoardStore.self) private var store
     let post: Post
+    let onClose: () -> Void
     @State private var viewport: CGFloat = 0
 
     private var title: String { if case .journal(let t, _) = post.kind { t } else { "" } }
@@ -322,5 +325,5 @@ struct JournalPage: View {
         .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
     }
 
-    private func close() { withAnimation(.snappy(duration: 0.3)) { store.openedJournalID = nil } }
+    private func close() { withAnimation(.snappy(duration: 0.3)) { onClose() } }
 }

@@ -114,7 +114,7 @@ struct BlockedListView: View {
                 }
                 ForEach(friends.blocked.sorted(), id: \.self) { person in
                     HStack {
-                        Text(person)
+                        Text(friends.blockedNames[person] ?? person)
                         Spacer()
                         Button("Unblock") {
                             friends.unblock(person)
@@ -132,7 +132,9 @@ struct BlockedListView: View {
 
 /// The "…" on a friend's board or post: report it, or block them.
 struct SafetyMenu: View {
+    /// Their key (account id, or name for the made-up friends) and the name to show.
     let person: String
+    let name: String
     var postID: String?
     var tint = Color.black
     var onBlocked: () -> Void
@@ -149,8 +151,8 @@ struct SafetyMenu: View {
 
     var body: some View {
         Menu {
-            Button(postID == nil ? "Report \(person)" : "Report this post", systemImage: "flag") { reporting = true }
-            Button("Block \(person)", systemImage: "hand.raised", role: .destructive) { confirmingBlock = true }
+            Button(postID == nil ? "Report \(name)" : "Report this post", systemImage: "flag") { reporting = true }
+            Button("Block \(name)", systemImage: "hand.raised", role: .destructive) { confirmingBlock = true }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 17)).foregroundStyle(tint)
                 .frame(width: 40, height: 40).contentShape(.rect)
@@ -159,7 +161,7 @@ struct SafetyMenu: View {
         .confirmationDialog("What’s wrong?", isPresented: $reporting, titleVisibility: .visible) {
             ForEach(Self.reasons, id: \.self) { reason in Button(reason) { send(reason) } }
         }
-        .alert("Block \(person)?", isPresented: $confirmingBlock) {
+        .alert("Block \(name)?", isPresented: $confirmingBlock) {
             Button("Cancel", role: .cancel) {}
             Button("Block", role: .destructive) { block() }
         } message: {
@@ -181,8 +183,9 @@ struct SafetyMenu: View {
     }
 
     private func block() {
+        friends.blockedNames[person] = name
         friends.block(person)
-        if let uid = auth.uid { Task { try? await account.block(uid: uid, person: person) } }
+        if let uid = auth.uid { Task { try? await account.block(uid: uid, person: person, name: name) } }
         onBlocked()
     }
 }

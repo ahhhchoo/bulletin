@@ -8,6 +8,9 @@ DerivedData/
 # macOS
 .DS_Store
 
+# Personal photos for demo mode
+demopics/
+
 # Claude local settings
 .claude/settings.local.json
 

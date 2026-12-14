@@ -58,6 +58,17 @@ struct SettingsView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 28)
 
+                    #if DEBUG
+                    // only in builds installed from Xcode: for demos
+                    Toggle("Demo mode: months and friends", isOn: Bindable(shelf).showsDemoMonths)
+                        .font(.system(size: 15, weight: .medium))
+                        .padding(.horizontal, 18).frame(minHeight: 52)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                    #endif
+
                     Button("Sign out") { confirmingSignOut = true }
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.black)

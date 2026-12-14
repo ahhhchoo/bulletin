@@ -1,8 +1,10 @@
 import SwiftUI
 
 /// The posts of one day, two across. Every post is shown; tapping the day's date folds the whole day away (see `DayRow`).
-struct DayPosts: View {
+struct DayPosts<Cell: View>: View {
     let posts: [Post]
+    /// How each post is drawn: editable on your own board, read only elsewhere.
+    @ViewBuilder let cell: (Post) -> Cell
 
     private let columnGap: CGFloat = 0
     private let rowGap: CGFloat = 18
@@ -16,7 +18,7 @@ struct DayPosts: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: columnGap) {
                     ForEach(Array(row.enumerated()), id: \.element.id) { column, post in
-                        PostCell(post: post)
+                        cell(post)
                             .id(post.id)
                             .frame(width: cellWidth(column), alignment: .leading)
                             .padding(.top, column == 1 ? 7 : 0)      // the right-hand note hangs a little lower

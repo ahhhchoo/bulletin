@@ -12,6 +12,8 @@ struct NameMonthView: View {
     var onSkip: (() -> Void)?
     let onSave: (String, PostImage?) -> Void
     let onCancel: () -> Void
+    /// The cover's tilt; see `ShelfMonth.lean`.
+    private let lean: Double
 
     @State private var title: String
     @State private var cover: PostImage?
@@ -19,9 +21,10 @@ struct NameMonthView: View {
 
     static let titleLimit = 30
 
-    init(heading: String, photos: [PostImage], title: String = "", cover: PostImage? = nil, saveLabel: String = "Save", fallback: UIImage? = nil,
+    init(heading: String, photos: [PostImage], title: String = "", cover: PostImage? = nil, saveLabel: String = "Save", fallback: UIImage? = nil, lean: Double = -2,
          onSkip: (() -> Void)? = nil, onSave: @escaping (String, PostImage?) -> Void, onCancel: @escaping () -> Void) {
         self.heading = heading
+        self.lean = lean
         self.photos = photos
         self.saveLabel = saveLabel
         self.fallback = fallback
@@ -43,12 +46,15 @@ struct NameMonthView: View {
 
                     preview.padding(.top, 26)
 
-                    TextField("", text: $title, prompt: Text("the month of…").foregroundStyle(.black.opacity(0.28)))
+                    Text("the month of")
+                        .font(Typo.pixel(13)).foregroundStyle(.black.opacity(0.55))
+                        .padding(.top, 22)
+                    TextField("", text: $title, prompt: Text("…").foregroundStyle(.black.opacity(0.28)))
                         .font(.system(size: 22, weight: .semibold))
                         .multilineTextAlignment(.center)
                         .focused($focused)
                         .submitLabel(.done)
-                        .padding(.horizontal, 28).padding(.top, 22)
+                        .padding(.horizontal, 28).padding(.top, 6)
                         .onChange(of: title) { _, t in
                             if t.count > Self.titleLimit { title = String(t.prefix(Self.titleLimit)) }
                         }
@@ -104,7 +110,7 @@ struct NameMonthView: View {
         .frame(width: 150, height: 150)
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
-        .rotationEffect(.degrees(-6))
+        .rotationEffect(.degrees(lean))
         .animation(.snappy(duration: 0.25), value: cover)
     }
 
@@ -160,7 +166,7 @@ struct MonthBoardView: View {
                         Text("\(month.full) 20\(month.year)")
                             .font(.system(size: 30, weight: .heavy)).tracking(-1)
                         if !month.title.isEmpty {
-                            Text(month.title).font(Typo.pixel(13)).foregroundStyle(.black.opacity(0.55))
+                            Text(month.phrase).font(Typo.pixel(13)).foregroundStyle(.black.opacity(0.55))
                         }
                     }
                     .padding(.leading, 25).padding(.top, 70).padding(.bottom, 8)
