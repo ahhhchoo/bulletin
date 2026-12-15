@@ -12,6 +12,9 @@ final class AuthService {
     /// Handed back by Firebase when a code is sent; the code the person types is checked against it.
     private var verificationID: String?
     private var started = false
+    /// Someone who signed up before has no sign-in on this phone any more (a reinstall, an OS update, an expired
+    /// session). The app asks them to sign in again rather than letting posts pile up that can't be saved.
+    var needsSignIn = false
 
     /// Call once the app is up, never from `App.init`: Firebase Auth looks for the running app the first time it is
     /// used, and at that early moment there isn't one yet, so phone sign-in fails with "notification not forwarded".
@@ -59,6 +62,38 @@ final class AuthService {
         } else {
             uid = try await Auth.auth().signIn(with: credential).user.uid
         }
+        needsSignIn = false
+    }
+
+    // MARK: leaving, and deleting the account
+
+    /// Goes up on signing out or deleting the account, so the app can go back to the intro.
+    private(set) var leftCount = 0
+
+    /// Deleting needs a fresh proof of who you are: a new code to the number on the account.
+    func sendReauthCode() async throws {
+        start()
+        guard let number = Auth.auth().currentUser?.phoneNumber else { throw AuthError.noUser }
+        verificationID = try await PhoneAuthProvider.provider().verifyPhoneNumber(number, uiDelegate: nil)
+    }
+
+    func reauthenticate(code: String) async throws {
+        guard let verificationID else { throw AuthError.noCodeSent }
+        guard let user = Auth.auth().currentUser else { throw AuthError.noUser }
+        let credential = PhoneAuthProvider.provider().credential(withVerificationID: verificationID, verificationCode: code)
+        _ = try await user.reauthenticate(with: credential)
+    }
+
+    func deleteUser() async throws {
+        guard let user = Auth.auth().currentUser else { throw AuthError.noUser }
+        try await user.delete()
+    }
+
+    /// Signs out on purpose, so nothing asks them straight back in.
+    func leave() {
+        signOut()
+        needsSignIn = false
+        leftCount += 1
     }
 
     func signOut() {

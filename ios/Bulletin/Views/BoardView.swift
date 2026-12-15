@@ -7,11 +7,19 @@ struct BoardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var deleteTitle = "Delete this?"      // kept while the dialog fades out
     @State private var editingInto = false
+    @State private var showWall = false
+    @State private var answerAfterWall = false
 
     var body: some View {
         BoardScroller(startsOpen: tips.step == .into,
                       onIntoTap: { withAnimation(.snappy(duration: 0.25)) { editingInto = true } },
-                      onAnswerTap: promptChipTapped)
+                      onAnswerTap: promptChipTapped,
+                      onPromptTap: { showWall = true })
+        .fullScreenCover(isPresented: $showWall, onDismiss: {
+            if answerAfterWall { answerAfterWall = false; store.answeringPrompt = true }
+        }) {
+            PromptWallView { answerAfterWall = true }
+        }
         .overlay {
             if editingInto {
                 IntoEditor {
@@ -36,7 +44,7 @@ struct BoardView: View {
         }
         // tap a folded note: it opens as a full page over the blurred board
         .overlay {
-            if let id = store.openedJournalID, let post = store.post(id) { JournalPage(post: post) }
+            if let id = store.openedJournalID, let post = store.post(id) { JournalPage(post: post) { store.openedJournalID = nil } }
         }
         .animation(.snappy(duration: 0.3), value: store.openedJournalID)
         // long-press > Edit
@@ -77,9 +85,9 @@ struct BoardView: View {
         }
     }
 
-    /// Unanswered: point the next post at the prompt. Answered: jump to the answer.
+    /// Unanswered: point the next post at the prompt. Answered: open the answer to edit it.
     private func promptChipTapped() {
-        if let id = store.promptAnswerID { store.highlightRequest = id }
+        if let id = store.promptAnswerID { store.editRequest = id }
         else { store.answeringPrompt = true }
     }
 }
@@ -97,21 +105,33 @@ private struct BoardScroller: View {
     let startsOpen: Bool
     let onIntoTap: () -> Void
     let onAnswerTap: () -> Void
+    let onPromptTap: () -> Void
 
-    init(startsOpen: Bool, onIntoTap: @escaping () -> Void, onAnswerTap: @escaping () -> Void) {
+    init(startsOpen: Bool, onIntoTap: @escaping () -> Void, onAnswerTap: @escaping () -> Void, onPromptTap: @escaping () -> Void) {
+        self.onPromptTap = onPromptTap
         self.startsOpen = startsOpen
         self.onIntoTap = onIntoTap
         self.onAnswerTap = onAnswerTap
         _position = State(initialValue: ScrollPosition(edge: startsOpen ? .top : .bottom))
     }
 
-    /// How far the board has scrolled: 0 = masthead fully open, `Mast.range` = tucked up under the title bar.
+    /// The card is at least `Mast.openHeight`, and taller when long answers need the room.
+    @State private var cardHeight = Mast.openHeight
+    private var range: CGFloat { cardHeight - Mast.barHeight }
+
+    /// How far the board has scrolled: 0 = masthead fully open, `range` = tucked up under the title bar.
     @State private var offset: CGFloat = 0
     @State private var viewport: CGFloat = 874
     /// The status-bar inset the scroll view sits under. A nearly empty board is only just taller than the screen, so
     /// the page has to be this much taller for the masthead to be able to tuck fully away.
     @State private var topInset: CGFloat = 0
     @State private var position: ScrollPosition
+    /// The pixel wave plays when the prompts are pulled down. It is armed once the card has tucked right away, so
+    /// small scrolls near the top don't replay it.
+    @State private var waveArmed = false
+    @State private var waveStart: Date?
+    /// Whether "Whats on your mind..." at the foot of the board is on screen. When it isn't, a pencil floats instead.
+    @State private var composerInView = true
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -120,21 +140,46 @@ private struct BoardScroller: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        Masthead(onIntoTap: onIntoTap, onAnswerTap: onAnswerTap)
+                        Masthead(onIntoTap: onIntoTap, onAnswerTap: onAnswerTap, onPromptTap: onPromptTap)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                         MastGap()
                         sheet
                     }
                 }
                 .scrollIndicators(.hidden)
+                .overlay(alignment: .bottomTrailing) {
+                    if !composerInView && tips.step == .none {
+                        Button { store.isComposing = true } label: {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 19, weight: .medium))
+                                .foregroundStyle(.black)
+                                .frame(width: 54, height: 54)
+                                .background(.white, in: Circle())
+                                .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityLabel("Write something")
+                        .padding(.trailing, 20).padding(.bottom, 16)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
+                .animation(.snappy(duration: 0.25), value: composerInView)
                 .scrollDismissesKeyboard(.interactively)
                 .scrollPosition($position)
                 .defaultScrollAnchor(startsOpen ? .top : .bottom)
-                .scrollTargetBehavior(MastheadSnap(range: Mast.range))
+                .scrollTargetBehavior(MastheadSnap(range: range))
                 .ignoresSafeArea(edges: .top)
                 .onScrollGeometryChange(for: CGFloat.self) { g in
                     g.contentOffset.y + g.contentInsets.top
                 } action: { _, y in
                     offset = y
+                    if y >= range - 1 {
+                        waveArmed = true
+                    } else if waveArmed, y < range * 0.6 {
+                        waveArmed = false
+                        if !reduceMotion { waveStart = .now }
+                    }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
                 // the tips: "into" starts with the masthead already open (a jump, not a scroll, so a new person never
@@ -171,13 +216,29 @@ private struct BoardScroller: View {
                 }
             }
 
-            TitleBar(offset: offset) {
+            TitleBar(offset: offset, range: range) {
                 withAnimation(.smooth(duration: 0.5)) {
-                    position.scrollTo(y: offset < Mast.range / 2 ? Mast.range : 0)
+                    position.scrollTo(y: offset < range / 2 ? range : 0)
                 }
+            }
+
+            // over the title bar too, and riding with the card as it scrolls
+            if let waveStart {
+                PixelWave(start: waveStart)
+                    .frame(height: cardHeight)
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Mast.corner,
+                                                      bottomTrailingRadius: Mast.corner, style: .continuous))
+                    .offset(y: -offset)
+                    .ignoresSafeArea(edges: .top)
+                    .task(id: waveStart) {
+                        try? await Task.sleep(for: .seconds(PixelWave.duration))
+                        if !Task.isCancelled { self.waveStart = nil }
+                    }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        // a soft tap as the wave sets off (not when it clears)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: waveStart) { _, new in new != nil }
     }
 
     private var sheet: some View {
@@ -193,6 +254,7 @@ private struct BoardScroller: View {
             // "Whats on your mind..." closes the board: always right under the last day, never stranded at the foot of a short page
             Color.clear.frame(height: 28)
             ComposerBubble { store.isComposing = true }
+                .onScrollVisibilityChange(threshold: 0.3) { composerInView = $0 }
                 .overlay(alignment: .topTrailing) {
                     if tips.step == .post {
                         // hangs under the bubble, so it moves with it wherever the bubble ends up
@@ -226,7 +288,6 @@ private enum Mast {
     static let stripHeight: CGFloat = 100     // the title strip while the card scrolls (clear of the first bubble)
     static let gap: CGFloat = 9
     static let corner: CGFloat = 24
-    static var range: CGFloat { openHeight - barHeight }
     /// Where the board's top edge sits on screen when the masthead is tucked away.
     static var sheetTop: CGFloat { barHeight + gap }
 }
@@ -250,15 +311,10 @@ private struct Masthead: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onIntoTap: () -> Void
     let onAnswerTap: () -> Void
+    let onPromptTap: () -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // behind the card's rounded bottom corners
-            VStack(spacing: 0) { Spacer(); Color.black.frame(height: Mast.corner) }
-
-            UnevenRoundedRectangle(bottomLeadingRadius: Mast.corner, bottomTrailingRadius: Mast.corner, style: .continuous)
-                .fill(Color("Paper"))
-
             VStack(alignment: .leading, spacing: 0) {
                 question("Currently into:", width: 151)
                 Group {
@@ -270,11 +326,25 @@ private struct Masthead: View {
                 }
                 .padding(.top, -24)
                 .padding(.leading, 163)
-                question("This month: \(store.prompt)", width: 267).padding(.top, 14)
+                // the question opens every month's question and answer
+                Button(action: onPromptTap) {
+                    question("This month: \(store.prompt)", width: 267)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "square.grid.2x2")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.black.opacity(0.3))
+                                .padding(8)
+                        }
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityHint("Shows all your prompts and answers")
+                .padding(.top, 14)
                 replyRow.padding(.top, 14)
             }
             .padding(.leading, 16).padding(.trailing, 27)
             .padding(.top, 110)
+            .padding(.bottom, 32)        // long answers push the card taller and keep this much clear underneath
+            .frame(maxWidth: .infinity, alignment: .topLeading)
 
             if tips.step == .into {
                 TipBubble(title: "What are you into right now?",
@@ -286,7 +356,15 @@ private struct Masthead: View {
                 .transition(TipBubble<EmptyView>.appear(from: .topTrailing, reduceMotion: reduceMotion))
             }
         }
-        .frame(height: Mast.openHeight)
+        .frame(maxWidth: .infinity, minHeight: Mast.openHeight, alignment: .topLeading)
+        .background {
+            ZStack {
+                // behind the card's rounded bottom corners
+                VStack(spacing: 0) { Spacer(); Color.black.frame(height: Mast.corner) }
+                UnevenRoundedRectangle(bottomLeadingRadius: Mast.corner, bottomTrailingRadius: Mast.corner, style: .continuous)
+                    .fill(Color("Paper"))
+            }
+        }
     }
 
     private func question(_ text: String, width: CGFloat) -> some View { ChatQuestion(text: text, width: width) }
@@ -433,11 +511,12 @@ struct OutsideTopCorners: Shape {
 private struct TitleBar: View {
     @Environment(BoardStore.self) private var store
     let offset: CGFloat
+    let range: CGFloat
     let onTap: () -> Void
 
     /// 0 = open, 1 = closed
-    private var f: CGFloat { min(1, max(0, offset / Mast.range)) }
-    private var tucked: Bool { offset >= Mast.range - 1 }
+    private var f: CGFloat { min(1, max(0, offset / range)) }
+    private var tucked: Bool { offset >= range - 1 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -504,7 +583,7 @@ private struct TitleBar: View {
         }
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Prompts")
-        .accessibilityHint(offset < Mast.range / 2 ? "Closes the prompts" : "Opens the prompts")
+        .accessibilityHint(offset < range / 2 ? "Closes the prompts" : "Opens the prompts")
     }
 }
 
@@ -565,7 +644,7 @@ private struct DayRow: View {
                     .padding(.top, 5)
                     .transition(.opacity)
             } else if !collapsed {
-                DayPosts(posts: day.posts)
+                DayPosts(posts: day.posts) { PostCell(post: $0) }
                     .padding(.top, 9)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
             }

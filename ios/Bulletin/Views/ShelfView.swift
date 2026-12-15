@@ -19,7 +19,26 @@ struct ShelfMonth: Identifiable {
     var cover: PostImage?
     /// "2026-10": which month this is on the server. Nil for the made-up months in the designs.
     var monthKey: String?
+    /// One of the made-up months switched on for demos.
+    var isDemo = false
 
+    /// How far this month's card and cover lean, in degrees. Always slight, and different from the months
+    /// around it; the same month leans the same way every time.
+    var lean: Double { Self.lean(for: short) }
+    /// By month name, long or short ("November", "Nov").
+    static func lean(for month: String) -> Double {
+        let leans = [-3.0, 2.0, -1.5, 3.0, -2.5, 1.5, -2.0, 2.5, -1.0, 3.5, -3.5, 1.0]
+        let names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        return leans[names.firstIndex(of: String(month.lowercased().prefix(3))) ?? 0]
+    }
+    /// The title as it reads once sealed: you type what comes after "the month of".
+    var phrase: String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        // typed out in full already (older months): don't say it twice
+        let typed = t.lowercased()
+        if t.isEmpty || typed.hasPrefix("the month of") || typed.hasPrefix("month of") { return t }
+        return "the month of \(t)"
+    }
     var image: UIImage? {
         cover?.uiImage ?? (photo >= 0 ? SamplePhotos.image(photo)?.uiImage : nil)
     }
@@ -32,14 +51,14 @@ struct ShelfMonth: Identifiable {
     }
 
     private static let seeds: [ShelfMonth] = [
-        .init(short: "Oct", year: "26", title: "The month of Yzma", photo: 0, full: "October", pins: 24, notes: 31, busiest: 14),
-        .init(short: "Sep", year: "26", title: "Back to school", photo: 1, full: "September", pins: 17, notes: 12, busiest: 3),
-        .init(short: "Aug", year: "26", title: "Beach, mostly", photo: 2, full: "August", pins: 31, notes: 22, busiest: 21),
-        .init(short: "Jul", year: "26", title: "No plans", photo: 3, full: "July", pins: 9, notes: 5, busiest: 4),
-        .init(short: "Jun", year: "26", title: "Moved apartments", photo: 1, full: "June", pins: 28, notes: 19, busiest: 12),
-        .init(short: "May", year: "26", title: "Slow mornings", photo: 3, full: "May", pins: 12, notes: 7, busiest: 5),
-        .init(short: "Apr", year: "26", title: "Tulips", photo: 2, full: "April", pins: 14, notes: 8, busiest: 9),
-        .init(short: "Mar", year: "26", title: "The long rain", photo: 0, full: "March", pins: 21, notes: 15, busiest: 18),
+        .init(short: "Oct", year: "26", title: "Yzma", photo: 0, full: "October", pins: 24, notes: 31, busiest: 14),
+        .init(short: "Sep", year: "26", title: "back to school", photo: 1, full: "September", pins: 17, notes: 12, busiest: 3),
+        .init(short: "Aug", year: "26", title: "the beach, mostly", photo: 2, full: "August", pins: 31, notes: 22, busiest: 21),
+        .init(short: "Jul", year: "26", title: "no plans", photo: 3, full: "July", pins: 9, notes: 5, busiest: 4),
+        .init(short: "Jun", year: "26", title: "moving apartments", photo: 1, full: "June", pins: 28, notes: 19, busiest: 12),
+        .init(short: "May", year: "26", title: "slow mornings", photo: 3, full: "May", pins: 12, notes: 7, busiest: 5),
+        .init(short: "Apr", year: "26", title: "tulips", photo: 2, full: "April", pins: 14, notes: 8, busiest: 9),
+        .init(short: "Mar", year: "26", title: "the long rain", photo: 0, full: "March", pins: 21, notes: 15, busiest: 18),
     ]
 
     /// The seeded months get a few made-up days so opening one has something to show (until real months are sealed).
@@ -145,10 +164,11 @@ struct MonthCard: View {
         ZStack(alignment: .topLeading) {
             background
 
-            Text(month.title)
+            Text(month.phrase)
                 .font(Typo.pixel(12))
                 .foregroundStyle(text.opacity(0.7))
-                .lineLimit(1)
+                .lineLimit(2)
+                .frame(width: image == nil ? 318 : 190, alignment: .leading)     // clear of the photo
                 .padding(.leading, 16).padding(.top, 16)
 
             HStack(spacing: 0) {
@@ -178,7 +198,7 @@ struct MonthCard: View {
         .shadow(color: .black.opacity(0.09), radius: 5, y: 7)
         .shadow(color: .black.opacity(0.18), radius: 28, y: 18)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(month.short) \(month.year), \(month.title)")
+        .accessibilityLabel("\(month.short) \(month.year), \(month.phrase)")
     }
 
     @ViewBuilder private var background: some View {
@@ -214,7 +234,7 @@ struct MonthSheet: View {
                         .frame(width: 168, height: 168)
                         .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
                         .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
-                        .rotationEffect(.degrees(settled ? -8 : -14))
+                        .rotationEffect(.degrees(settled ? month.lean : month.lean - 5))
                         .scaleEffect(settled ? 1 : 0.8)
                 }
                 Text(month.full)
@@ -223,7 +243,7 @@ struct MonthSheet: View {
                     .padding(.top, 4)
                 // the title, as plain text: editing it is the "Edit" button below
                 if !month.title.isEmpty {
-                    Text(month.title.lowercased())
+                    Text(month.phrase.lowercased())
                         .font(Typo.pixel(13)).opacity(0.6).lineLimit(1)
                         .padding(.top, 14)
                 }
@@ -280,6 +300,8 @@ struct MonthSheet: View {
 /// What the shelf shows before any month has ended: a few blank covers waiting, with this month in front, still open.
 struct ShelfEmptyState: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Tapping this month's card takes you to it: the board.
+    var onOpen: () -> Void = {}
     @State private var landed = false
 
     private static let monthFormat: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MMM"; return f }()
@@ -303,12 +325,12 @@ struct ShelfEmptyState: View {
                 .font(.system(size: 30, weight: .heavy)).tracking(-0.9)
                 .multilineTextAlignment(.center)
                 .padding(.top, 16)
-            Text("\(Self.longFormat.string(from: now)) is still open. When a month ends, it lands here as a cover you can name and flip back through.")
+            Text("\(Self.longFormat.string(from: now)) is still in progress. When a month is over, it lands here on your shelf as an edition you can name and flip back through.")
                 .font(.system(size: 15))
                 .foregroundStyle(.black.opacity(0.55))
                 .multilineTextAlignment(.center)
                 .padding(.top, 10).padding(.horizontal, 12)
-            Text("\(Self.longFormat.string(from: now)) seals \(Self.dayFormat.string(from: sealsOn))")
+            Text("\(Self.longFormat.string(from: now)) Seals \(Self.dayFormat.string(from: sealsOn))")
                 .font(Typo.pixel(12))
                 .foregroundStyle(.black.opacity(0.45))
                 .padding(.top, 16)
@@ -327,7 +349,10 @@ struct ShelfEmptyState: View {
         ZStack {
             ghost.rotationEffect(.degrees(landed ? -7 : -2)).offset(x: landed ? -10 : 0, y: landed ? -74 : -20).opacity(0.55)
             ghost.rotationEffect(.degrees(landed ? 5 : 1)).offset(x: landed ? 12 : 0, y: landed ? -38 : -10).opacity(0.8)
-            current.rotationEffect(.degrees(landed ? -1.5 : 0)).offset(y: landed ? 18 : 0)
+            Button(action: onOpen) { current }
+                .buttonStyle(PressableStyle())
+                .rotationEffect(.degrees(landed ? -1.5 : 0)).offset(y: landed ? 18 : 0)
+                .accessibilityLabel("This month, in progress. Open your board.")
         }
         .scaleEffect(0.9)
     }
@@ -357,7 +382,8 @@ struct ShelfEmptyState: View {
             .padding(.leading, 12)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .offset(y: 2)
-            Text("open now")
+            Label("Open", systemImage: "arrow.right")
+                .labelStyle(TrailingIconLabel())
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 11).padding(.vertical, 6)
                 .background(.black, in: Capsule())
@@ -370,9 +396,18 @@ struct ShelfEmptyState: View {
     }
 }
 
+/// "Open →": the icon after the words.
+private struct TrailingIconLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.title; configuration.icon.imageScale(.small) }
+    }
+}
+
 /// The shelf: sealed months in a cascade. A card is straight near the middle of the screen and tilts, shrinks and
 /// fades the further it sits from there, so the stack feels like it is being flipped through.
 struct ShelfView: View {
+    /// Goes to the board (the month that is still open).
+    var onOpenCurrent: () -> Void = {}
     @Environment(ProfileStore.self) private var profile
     @Environment(ShelfStore.self) private var shelf
     @State private var showSettings = false
@@ -400,7 +435,7 @@ struct ShelfView: View {
                                 let d = max(-1.4, min(1.4, (frame.midY - mid) / half))
                                 let ad = abs(d)
                                 let alt: CGFloat = i % 2 == 1 ? 1 : -1
-                                let rot = d * 13 + alt * min(ad * 2, 1) * 3
+                                let rot = d * 4 + month.lean * 0.5 * min(ad * 2, 1)
                                 return content
                                     .scaleEffect(1 - ad * 0.07)
                                     .rotationEffect(.degrees(rot))
@@ -424,7 +459,7 @@ struct ShelfView: View {
                     .ignoresSafeArea()
             }
 
-            if months.isEmpty { ShelfEmptyState() }
+            if months.isEmpty { ShelfEmptyState(onOpen: onOpenCurrent) }
 
             Text("Shelf")
                 .font(.system(size: 26, weight: .bold))
@@ -470,7 +505,7 @@ struct ShelfView: View {
             MonthBoardView(month: shelf.month(month.id) ?? month) { reading = nil }
         }
         .sheet(item: $renaming) { month in
-            NameMonthView(heading: "Name \(month.full)", photos: month.photos, title: month.title, cover: month.cover, fallback: month.image) { title, cover in
+            NameMonthView(heading: "Name \(month.full)", photos: month.photos, title: month.title, cover: month.cover, fallback: month.image, lean: month.lean) { title, cover in
                 shelf.update(month.id, title: title, cover: cover)
                 renaming = nil
             } onCancel: { renaming = nil }

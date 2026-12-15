@@ -12,8 +12,39 @@ final class ShelfStore {
     @ObservationIgnored private var service: PostService?
     @ObservationIgnored private var uid: String?
 
+    #if DEBUG
+    /// "Demo mode", for showing the app off: made-up months sit under your real ones (and made-up friends on the
+    /// Friends tab), on this phone only. They have no `monthKey`, so nothing about them is saved to the server.
+    var showsDemoMonths = UserDefaults.standard.bool(forKey: "demoShelf") {
+        didSet {
+            UserDefaults.standard.set(showsDemoMonths, forKey: "demoShelf")
+            months.removeAll { $0.isDemo }
+            // bring back what the demo was hiding
+            months = (months + hidden).sorted { ($0.monthKey ?? "") > ($1.monthKey ?? "") }
+            hidden = []
+            addDemoMonths()
+        }
+    }
+    /// Test months dated in the future, kept out of sight while demoing.
+    @ObservationIgnored private var hidden: [ShelfMonth] = []
+    #endif
+
+    private func addDemoMonths() {
+        #if DEBUG
+        guard showsDemoMonths else { return }
+        let now = BoardCalendar.format("yyyy-MM", Date())
+        hidden = months.filter { ($0.monthKey ?? "") > now }
+        months.removeAll { ($0.monthKey ?? "") > now }
+        // a real month always wins over a made-up one of the same name
+        months += DemoContent.months.filter { demo in !months.contains { $0.short == demo.short && $0.year == demo.year } }
+        #endif
+    }
+
     /// A new account has no sealed months. (The made-up ones are only for the designs.)
-    func startFresh() { months = [] }
+    func startFresh() {
+        months = []
+        addDemoMonths()
+    }
 
     func month(_ id: ShelfMonth.ID) -> ShelfMonth? { months.first { $0.id == id } }
 
@@ -25,6 +56,7 @@ final class ShelfStore {
         self.uid = uid
         self.service = service
         months = records.filter { $0.sealed && $0.pins > 0 }.sorted { $0.month > $1.month }.map(Self.shelfMonth)
+        addDemoMonths()
         await fetchCovers()
     }
 

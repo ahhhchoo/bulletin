@@ -99,6 +99,20 @@ final class PostService {
         }
     }
 
+    /// Every answer this person has given to a monthly prompt, with its month.
+    func loadPromptAnswers(uid: String) async throws -> [(String, Post)] {
+        let snap = try await db.collection("posts")
+            .whereField("ownerId", isEqualTo: uid)
+            .whereField("isPromptAnswer", isEqualTo: true)
+            .getDocuments()
+        let found = snap.documents.compactMap { doc -> (String, Post)? in
+            guard let month = doc.data()["month"] as? String, let post = Self.post(from: doc) else { return nil }
+            return (month, post)
+        }
+        let pictured = await withThumbnails([BoardDay(id: 0, posts: found.map(\.1))]).first?.posts ?? []
+        return zip(found, pictured).map { ($0.0.0, $0.1) }
+    }
+
     // MARK: month boards
 
     private func boardRef(_ uid: String, _ month: String) -> DocumentReference {

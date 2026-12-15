@@ -27,6 +27,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bananalab.bulletin
+        # signing: Alina Chiu's personal team (kept here so regenerating the project doesn't lose it)
+        DEVELOPMENT_TEAM: 8CKP5JQ4RF
+        CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -34,6 +37,17 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Bulletin
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
+    postBuildScripts:
+      # demo mode's photos (see Models/DemoContent.swift): from the untracked demopics folder, debug builds only
+      - name: Copy demo photos
+        basedOnDependencyAnalysis: false
+        script: |
+          [ "$CONFIGURATION" = "Debug" ] || exit 0
+          for f in "$SRCROOT"/../demopics/*.{jpg,JPG,jpeg,JPEG,png,PNG,heic,HEIC}; do
+            [ -f "$f" ] || continue
+            name=$(basename "${f%.*}")
+            sips -Z 1600 -s format jpeg "$f" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/demo-$name.jpg" >/dev/null
+          done
     dependencies:
       - package: Firebase
         product: FirebaseAuth

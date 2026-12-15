@@ -26,8 +26,10 @@ struct PhotoDetailView: View {
     }
 
     // from the design
-    private static let photoWidth: CGFloat = 262.281
-    private static let photoHeight: CGFloat = 327.852
+    /// Pinching the opened photo zooms into it; letting go springs it back.
+    @State private var pinch: CGFloat = 1
+    private static let photoWidth: CGFloat = 314       // bigger than it is on the board, so it's worth opening
+    private static let photoHeight: CGFloat = 392
     private static let photoTop: CGFloat = 94
     private static let step: CGFloat = 230          // how far you scroll for each note
 
@@ -69,11 +71,18 @@ struct PhotoDetailView: View {
                     if phase == .idle || phase == .decelerating, pull > 90 { close() }
                 }
                 .ignoresSafeArea()
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { v in pinch = min(4, max(1, v.magnification)) }
+                        .onEnded { _ in withAnimation(.spring(duration: 0.4, bounce: 0.2)) { pinch = 1 } }
+                )
 
                 photoView
                     .frame(width: Self.photoWidth, height: Self.photoHeight)
                     .scaleEffect(expanded ? shrink : startScale)
+                    .scaleEffect(pinch)
                     .position(expanded ? center : startCenter)
+                    .zIndex(pinch > 1 ? 10 : 0)          // while zoomed it sits over the caption and the notes
                     .allowsHitTesting(false)
 
                 captionAndDate(top: Self.photoTop + Self.photoHeight * shrink - 8 + pull * 0.4, shrink: shrink, p0: p0)
@@ -117,14 +126,14 @@ struct PhotoDetailView: View {
     private func captionAndDate(top: CGFloat, shrink: CGFloat, p0: CGFloat) -> some View {
         VStack(spacing: 14) {
             if !caption.isEmpty {
+                // a long caption wraps onto as many lines as it needs, inside the slip
                 Text(caption)
                     .font(.system(size: 12))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.center)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(10)
                     .frame(maxWidth: 300)
-                    .fixedSize(horizontal: true, vertical: false)
                     .background(.white)
                     .overlay(Rectangle().strokeBorder(.black.opacity(0.15), lineWidth: 0.75))
             }
@@ -151,8 +160,10 @@ struct PhotoDetailView: View {
         let baseTop = 632 - (632 - 476) * ease(p0)          // where the top card rests
         return ZStack(alignment: .top) {
             if notes.isEmpty {
-                EmptyStatePlaceholder(title: "No notes yet",
-                                      intent: "Friends' notes land here once they leave one on this photo.")
+                Text(owner ? "No notes yet. When friends leave one on this photo, it lands here." : "No notes yet.")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
                     .frame(width: cardWidth)
                     .offset(y: baseTop)
                     .opacity(expanded ? 1 : 0)

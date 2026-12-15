@@ -9,6 +9,7 @@ struct RootTabView: View {
     @Environment(AuthService.self) private var auth
     @Environment(ProfileStore.self) private var profile
     @Environment(PostService.self) private var postService
+    @Environment(AccountService.self) private var account
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -27,6 +28,14 @@ struct RootTabView: View {
     }
     private var nextSeal: String? { board.pendingSeals.first { !skipped.contains($0) } }
 
+    @State private var friendService = FriendService()
+
+    /// Notes on your own board and on the boards you can see.
+    private func loadNotes() async {
+        guard let uid = auth.uid else { return }
+        await notes.load(owners: [uid] + friends.friends.compactMap(\.uid))
+    }
+
     var body: some View {
         TabView(selection: $page) {
             Tab("bulletin", image: "TabNote", value: Page.bulletin) {
@@ -43,27 +52,46 @@ struct RootTabView: View {
                 }
             }
             Tab("shelf", image: "TabShelf", value: Page.shelf) {
-                ShelfView()
+                ShelfView(onOpenCurrent: { page = .bulletin })
             }
         }
         // the app is up, so it is safe to start Firebase Auth; then pick up the server's prompt for the month
         .task(id: auth.uid) {
             auth.start()
+            // signed up before, but not signed in now: ask them to sign in again
+            if auth.uid == nil && profile.isSignedUp { auth.needsSignIn = true }
             await board.refreshPrompt()
         }
         // coming back to the app on a new day (or month): move the board along
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await board.dayMayHaveChanged(); await board.refreshPrompt() } }
+            if phase == .active { Task { await board.dayMayHaveChanged(); await board.refreshPrompt(); await friends.refresh(); await loadNotes() } }
         }
         // someone who has signed up: save their posts to the server and bring them down
-        .task(id: auth.uid.map { $0 + (profile.isSignedUp ? "+" : "") }) {
+        .task(id: auth.uid.map { $0 + (profile.isSignedUp ? "+" : "") + "\(board.generation)" }) {
             if let uid = auth.uid, profile.isSignedUp {
                 let records = await board.connect(uid: uid, service: postService)
                 await shelf.load(records, uid: uid, service: postService)
+                await friends.connect(uid: uid, friends: friendService, posts: postService)
+                notes.ownerOfPost = { [friends] in friends.owner(of: $0) }
+                notes.connect(uid: uid, name: profile.username)
+                await loadNotes()
             } else {
                 board.disconnect()
+                friends.disconnect()
+                notes.disconnect()
             }
         }
+        // the block list follows the account
+        .task(id: auth.uid) {
+            if let uid = auth.uid, let blocked = try? await account.blocked(uid: uid) {
+                friends.blockedNames.merge(blocked) { _, new in new }
+                friends.blocked.formUnion(blocked.keys)
+            }
+        }
+        #if DEBUG
+        .onChange(of: shelf.showsDemoMonths, initial: true) { _, on in friends.setDemo(on) }
+        #endif
+        .onChange(of: friends.blocked, initial: true) { _, blocked in notes.blocked = blocked }
         // a finished month is waiting to be sealed: bring its posts down and ask for a name and a cover
         .task(id: nextSeal) {
             guard let key = nextSeal, let uid = auth.uid, sealing == nil else { return }
@@ -81,6 +109,7 @@ struct RootTabView: View {
         .fullScreenCover(item: $sealing) { month in
             let name = BoardCalendar.monthName(forKey: month.key)
             NameMonthView(heading: "Name \(name)", photos: month.days.flatMap(\.posts).compactMap(\.image), saveLabel: "Seal \(name)",
+                          lean: ShelfMonth.lean(for: name),
                           onSkip: { seal(month, title: "", cover: nil) },
                           onSave: { seal(month, title: $0, cover: $1) },
                           onCancel: { skipped.insert(month.key); sealing = nil })

@@ -39,7 +39,29 @@ struct PostComposerView: View {
     @State private var landed = 0                   // fires the soft haptic when the page lands
     @State private var morphTask: Task<Void, Never>?
     @State private var available = CGSize(width: 402, height: 600)
+    /// Where the paper starts, from the top of the writing area, so a page can end above the keyboard.
+    @State private var pagerTop: CGFloat = 130
+    /// Where the strip pinned above the keyboard begins, on screen. The page ends just above it.
+    @State private var bottomBarTop: CGFloat = 0
+    /// Opened as a page on purpose ("Write something longer"), so it stays a page even while it's short.
+    @State private var pageByChoice = false
+    /// A photo waiting to be cropped, and the uncropped one, so it can be cropped again.
+    @State private var cropping: CropRequest?
+    @State private var uncropped: UIImage?
+    private struct CropRequest: Identifiable { let id = UUID(); let image: UIImage }
     @State private var textHeight: CGFloat = 0      // rendered height of the text at sticky width
+    @State private var contentHeight: CGFloat = 0   // everything above the bottom bar, as laid out
+
+    /// The keyboard is up and room is short: tighten the spacing.
+    private var tight: Bool { available.height < 440 }
+
+    /// How much the card has to shrink so that it and everything around it fit above the keyboard.
+    private var fit: CGFloat {
+        guard !isPage, contentHeight > 0 else { return 1 }      // a page sizes itself
+        let around = contentHeight - pagerHeight * lastFit
+        return min(1, max(0.6, (available.height - around - 4) / pagerHeight))
+    }
+    @State private var lastFit: CGFloat = 1
 
     /// Set when editing an existing post: the composer opens with its text, on its day, and "Save" replaces it.
     private let editing: Post?
@@ -89,11 +111,22 @@ struct PostComposerView: View {
 
     /// Writing needs words; a picture needs a photo (its caption is optional).
     private var canSubmit: Bool {
-        switch mode {
+        if postsBoth { return true }
+        return switch mode {
         case .write: !trimmed.isEmpty
         case .picture: photo != nil || isEditingPhoto
         case .past: false          // choosing from your posts happens in its own picker
         }
+    }
+
+    /// Something written on the sticky and a photo picked too: people expect both to go up (they look like two
+    /// halves of one post), so Pin pins both instead of quietly dropping the one that isn't on screen.
+    private var postsBoth: Bool { editing == nil && photo != nil && !trimmed.isEmpty }
+
+    private var submitTitle: String {
+        if editing != nil { return "Save" }
+        let verb = isClip ? "Clip" : "Pin"
+        return postsBoth ? "\(verb) both" : verb
     }
 
     /// The pages you can swipe through, left to right.
@@ -112,27 +145,57 @@ struct PostComposerView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                DayHeader(dayID: $dayID, isClip: isClip, editable: editing == nil)
+            // Drawn over an empty view that takes exactly the room there is, so tall content can never push the bar
+            // at the bottom down behind the keyboard.
+            Color.clear.overlay(alignment: .top) { VStack(spacing: 0) {
+                DayHeader(dayID: $dayID, isClip: isClip, editable: editing == nil, compact: tight)
                     .padding(.top, 2)
 
-                if answeringPrompt {
+                if answeringPrompt || editing?.isPromptAnswer == true {
                     promptBlock
-                        .padding(.top, 14)
+                        .padding(.top, tight ? 8 : 14)
                 }
 
                 pager
-                    .padding(.top, answeringPrompt ? 22 : 36)
+                    .scaleEffect(fit, anchor: .top)
+                    .frame(height: pagerHeight * fit, alignment: .top)
+                    .padding(.top, tight ? 12 : answeringPrompt ? 22 : 36)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { pagerTop = $0 }
 
-                Spacer(minLength: 0)
+                // a sticky can become a whole page: say so, and let people open one straight away
+                // (left out while answering with the keyboard up, to keep the card a readable size; long text still
+                // opens into a page by itself)
+                if mode == .write && !isPage && !isEditingPhoto && editing == nil && !(answeringPrompt && tight) {
+                    Button {
+                        pageByChoice = true
+                        setPage(true)
+                    } label: {
+                        Label("Write something longer", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.black.opacity(0.55))
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .background(.white.opacity(0.7), in: Capsule())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .padding(.top, tight ? 10 : 18)
+                    .transition(.opacity)
+                }
             }
             .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Color("Paper"))
+            .coordinateSpace(.named("composer"))
             .onGeometryChange(for: CGSize.self, of: \.size) { available = $0 }
             // The switch is pinned just above the keyboard, so a longer caption can never push it around.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    if mode == .write && !isPage && !isEditingPhoto { colorRow }
+                    // always laid out (even when empty), so its top edge is where the room above the keyboard ends
+                    Color.clear.frame(height: 0)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { bottomBarTop = $0 }
+                    if mode == .write && !isPage && !isEditingPhoto { colorRow.padding(.top, 12) }
                     if offersPicture {
                         modeSwitch
                             .frame(maxWidth: .infinity)
@@ -147,7 +210,7 @@ struct PostComposerView: View {
                         .foregroundStyle(.black)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(editing != nil ? "Save" : (isClip ? "Clip" : "Pin"), action: editing != nil ? save : post)
+                    Button(submitTitle, action: editing != nil ? save : post)
                         .fontWeight(.semibold)
                         .disabled(!canSubmit)
                 }
@@ -179,19 +242,42 @@ struct PostComposerView: View {
             guard let item else { return }
             Task { await attach(item) }
         }
+        .fullScreenCover(item: $cropping) { request in
+            PhotoCropView(image: request.image) {
+                cropping = nil
+            } onDone: { result in
+                cropping = nil
+                Task { await attachCropped(result) }
+            }
+        }
         .onChange(of: caption) { _, new in
             // Write as much as you like (up to a point). The board shows two lines of it; tapping the photo shows all.
-            let flat = new.replacingOccurrences(of: "\n", with: " ")
-            if flat.count > PhotoMetrics.captionLimit { caption = String(flat.prefix(PhotoMetrics.captionLimit)) } else if flat != new { caption = flat }
+            // The keyboard's done key types a line break in a growing field: treat it as "done" and close the keyboard.
+            if new.contains("\n") {
+                caption = new.replacingOccurrences(of: "\n", with: "")
+                captionFocused = false
+                return
+            }
+            if new.count > PhotoMetrics.captionLimit { caption = String(new.prefix(PhotoMetrics.captionLimit)) }
         }
+        .onChange(of: fit, initial: true) { _, new in lastFit = new }
         .onChange(of: available) {
             // an opened page fills the room above the keyboard, whatever the device
             if isPage && paperSize.height > Metrics.stage1Height + 1 { paperSize = pageSize(stage: 2) }
         }
+        .onChange(of: pagerTop) {
+            if isPage && paperSize.height > Metrics.stage1Height + 1 { paperSize = pageSize(stage: 2) }
+        }
+        .onChange(of: bottomBarTop) {
+            // the keyboard came up or went down: the page follows it
+            if isPage && paperSize.height > Metrics.stage1Height + 1 {
+                withAnimation(.snappy(duration: 0.25)) { paperSize = pageSize(stage: 2) }
+            }
+        }
         .onChange(of: textHeight) { _, h in
             guard mode == .write else { return }
             if !isPage && h > Metrics.stickyMaxTextHeight { setPage(true) }
-            else if isPage && h <= Metrics.stickyMaxTextHeight - Metrics.switchBackSlack { setPage(false) }
+            else if isPage && !pageByChoice && h <= Metrics.stickyMaxTextHeight - Metrics.switchBackSlack { setPage(false) }
         }
     }
 
@@ -370,9 +456,28 @@ struct PostComposerView: View {
         defer { pickedItem = nil }
         // Shrunk and re-encoded straight away (a thumbnail, a 1600px version, or a shrunk GIF), so a camera original is
         // never kept in memory or uploaded.
-        guard let data = try? await item.loadTransferable(type: Data.self),
+        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+        // A still photo goes to the crop screen first (phones shoot 3:4 and 9:16; you might want it square).
+        // A GIF is pinned as it is.
+        if !PhotoCropView.isAnimated(data), let upright = PhotoCropView.upright(data) {
+            uncropped = upright
+            try? await Task.sleep(for: .milliseconds(450))       // let the photo picker finish closing first
+            cropping = CropRequest(image: upright)
+            return
+        }
+        guard let media = try? await MediaProcessor.process(data), let image = PostImage(media: media) else { return }
+        await use(image)
+    }
+
+    /// A cropped photo: shrunk and re-encoded like any other, then pinned to the card.
+    private func attachCropped(_ cropped: UIImage) async {
+        guard let data = cropped.jpegData(compressionQuality: 0.92),
               let media = try? await MediaProcessor.process(data),
               let image = PostImage(media: media) else { return }
+        await use(image)
+    }
+
+    private func use(_ image: PostImage) async {
         withAnimation(.spring(duration: 0.5, bounce: 0.25)) { photo = image }
         // Focus the caption once the system picker has finished dismissing; before that it is ignored.
         try? await Task.sleep(for: .milliseconds(600))
@@ -413,10 +518,23 @@ struct PostComposerView: View {
                 guard !isEditingPhoto else { return }          // the pinned picture stays as it is
                 if active { showPicker = true } else { go(.picture, opening: true) }
             }
+            .overlay(alignment: .topLeading) {
+                if active, photo != nil, !isEditingPhoto, let uncropped {
+                    Button { cropping = CropRequest(image: uncropped) } label: {
+                        Image(systemName: "crop")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(.black.opacity(0.55), in: Circle())
+                    }
+                    .padding(10)
+                    .accessibilityLabel("Crop photo")
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if active, photo != nil, !isEditingPhoto {
                     Button {
-                        withAnimation(.spring(duration: 0.4, bounce: 0.2)) { photo = nil }
+                        withAnimation(.spring(duration: 0.4, bounce: 0.2)) { photo = nil; uncropped = nil }
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 12, weight: .bold))
@@ -478,6 +596,11 @@ struct PostComposerView: View {
 
     // MARK: - paper
 
+    /// A sticky has its cut corner; a page is plain, with rounded corners.
+    private var paperShape: AnyShape {
+        isPage ? AnyShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) : AnyShape(CutCornerShape(scale: Metrics.stickyScale))
+    }
+
     private var paper: some View {
         let padding = isPage
             ? EdgeInsets(top: 22, leading: 22, bottom: 18, trailing: 22)
@@ -486,7 +609,7 @@ struct PostComposerView: View {
         return VStack(alignment: .leading, spacing: 0) {
             if isPage {
                 TextField("Title (optional)", text: $title)
-                    .font(.system(size: 17, design: .serif))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.black)
                     .padding(.bottom, 20)
                     .transition(.opacity.combined(with: .offset(y: 8)))
@@ -497,6 +620,7 @@ struct PostComposerView: View {
                     Text(placeholder)
                         .font(Typo.body17)
                         .foregroundStyle(.black.opacity(0.28))
+                        .padding(.top, isPage ? 10 : 0)
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $text)
@@ -504,19 +628,33 @@ struct PostComposerView: View {
                     .lineSpacing(3)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
+                    .contentMargins(.bottom, isPage ? 28 : 0, for: .scrollContent)     // the last line clears the page's edge
+                    .contentMargins(.top, isPage ? 10 : 0, for: .scrollContent)        // clear of the fade until it scrolls
                     .padding(.horizontal, -5)    // cancel TextEditor's built-in inset so text lines up
                     .padding(.vertical, -8)
+            }
+            // on a long page the text scrolls; let it fade out under the title rather than stop at a hard edge
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(isPage ? 0 : 1), .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 10)
+                    Rectangle()
+                }
             }
         }
         .padding(padding)
         .frame(width: paperSize.width, height: paperSize.height, alignment: .topLeading)
-        .background(CutCornerShape(scale: Metrics.stickyScale).fill(stickyColor.body.mix(with: .white, by: whiteness)))
+        .background(paperShape.fill(stickyColor.body.mix(with: .white, by: whiteness)))
         .overlay(alignment: .bottomTrailing) {
-            PaperFold()
-                .fill(stickyColor.flap.mix(with: Color(white: 0.93), by: whiteness))
-                .frame(width: 26.6 * Metrics.stickyScale, height: 26.6 * Metrics.stickyScale)
+            // the folded corner is for stickies; on a page it would sit on top of the words
+            if !isPage {
+                PaperFold()
+                    .fill(stickyColor.flap.mix(with: Color(white: 0.93), by: whiteness))
+                    .frame(width: 26.6 * Metrics.stickyScale, height: 26.6 * Metrics.stickyScale)
+                    .transition(.opacity)
+            }
         }
-        .clipShape(CutCornerShape(scale: Metrics.stickyScale))
+        .clipShape(paperShape)
         .keyframeAnimator(initialValue: Lift(), trigger: unfoldTrigger) { content, v in
             content
                 .overlay(alignment: .top) {
@@ -592,8 +730,11 @@ struct PostComposerView: View {
 
     private func pageSize(stage: Int) -> CGSize {
         let w = min(Metrics.pageWidth, available.width - 40)
-        // keep the page above the keyboard: it lives in the space the safe area leaves us
-        let room = max(260, available.height - 36 - 50)
+        // keep the page above the keyboard: from where the paper starts down to just above the keyboard (and the
+        // switch pinned on it)
+        let room = bottomBarTop > pagerTop + 100
+            ? bottomBarTop - pagerTop - 14
+            : max(220, available.height - 100)
         let full = min(Metrics.pageHeight, room)
         return CGSize(width: w, height: stage == 1 ? min(Metrics.stage1Height, full) : full)
     }
@@ -639,10 +780,15 @@ struct PostComposerView: View {
     }
 
     private func post() {
-        if mode == .picture, let photo {
-            store.addPost(title: "", body: caption, dayID: dayID, asJournal: false, photo: photo)
+        let pinWriting = { store.addPost(title: title, body: text, dayID: dayID, asJournal: isPage, stickyColor: stickyColor) }
+        let pinPhoto = { if let photo { store.addPost(title: "", body: caption, dayID: dayID, asJournal: false, photo: photo) } }
+        if postsBoth {
+            // both go up; the one on screen goes last, so if this answers the prompt, it's the answer
+            if mode == .picture { pinWriting(); pinPhoto() } else { pinPhoto(); pinWriting() }
+        } else if mode == .picture, photo != nil {
+            pinPhoto()
         } else {
-            store.addPost(title: title, body: text, dayID: dayID, asJournal: isPage, stickyColor: stickyColor)
+            pinWriting()
         }
         dismiss()
     }
@@ -701,6 +847,8 @@ private struct DayHeader: View {
     @Binding var dayID: Int
     let isClip: Bool
     var editable = true
+    /// Short of room: the timeline dots go, the day stays.
+    var compact = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -716,7 +864,9 @@ private struct DayHeader: View {
                     .frame(width: 8, height: 8)
                     .offset(y: 26.5)
             }
-            .frame(width: 8, height: 34.5, alignment: .top)
+            .frame(width: 8, height: compact ? 0 : 34.5, alignment: .top)
+            .opacity(compact ? 0 : 1)
+            .padding(.bottom, compact ? -8 : 0)
             .accessibilityHidden(true)
 
             if editable {

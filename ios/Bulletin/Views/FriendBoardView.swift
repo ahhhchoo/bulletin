@@ -65,6 +65,10 @@ struct FriendBoardView: View {
                     openPost = nil
                 }
                 .transition(.opacity)
+                .overlay(alignment: .topTrailing) {
+                    SafetyMenu(person: friend.key, name: friend.name, postID: post.id.uuidString, tint: .white, onBlocked: onClose)
+                        .padding(.trailing, 14).padding(.top, 52)
+                }
             }
         }
         .onChange(of: isBusy) { _, v in busy = v }
@@ -131,7 +135,7 @@ struct FriendBoardView: View {
 
     private var header: some View {
         HStack(spacing: 7) {
-            Circle().fill(friend.color).frame(width: 28, height: 28)
+            Face(color: friend.color, photo: friend.photo, size: 28)
             Text("\(friend.name)’s Bulletin").font(Typo.scaled(14, .medium, relativeTo: .subheadline))
             Spacer()
             if let nextLabel, let onNext {
@@ -141,6 +145,7 @@ struct FriendBoardView: View {
                 }
                 .buttonStyle(PressableStyle())
             }
+            SafetyMenu(person: friend.key, name: friend.name, onBlocked: onClose)
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: 17, weight: .regular)).foregroundStyle(.black)
                     .frame(width: 40, height: 40)
@@ -215,20 +220,18 @@ struct DayBlock: View {
                     .font(Typo.scaled(14, .regular, relativeTo: .subheadline).italic())
                     .foregroundStyle(.black.opacity(0.5)).padding(.top, 5)
             } else {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(day.posts) { post in
-                        PostView(post: post, animated: false)
-                            .overlay(alignment: .topTrailing) {
-                                if case .photo = post.kind, notes.count(post.id) > 0 {
-                                    NoteBadge(count: notes.count(post.id)).offset(x: 8, y: -9)
-                                }
+                DayPosts(posts: day.posts) { post in
+                    PostView(post: post, animated: false)
+                        .overlay(alignment: .topTrailing) {
+                            if case .photo = post.kind, notes.count(post.id) > 0 {
+                                NoteBadge(count: notes.count(post.id)).offset(x: 8, y: -9)
                             }
-                            .contentShape(.rect)
-                            .onTapGesture { onOpen(post) }
-                            .accessibilityAddTraits(.isButton)
-                    }
+                        }
+                        .contentShape(.rect)
+                        .onTapGesture { onOpen(post) }
+                        .accessibilityAddTraits(.isButton)
                 }
-                .padding(.top, 18).padding(.leading, 6)
+                .padding(.top, 18)
             }
         }
         .padding(.leading, 44)

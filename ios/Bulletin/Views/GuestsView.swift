@@ -8,6 +8,7 @@ private let unseenBlue = Color(red: 0, green: 0.471, blue: 0.988)   // #0078FC
 /// last looked (notes on your photos, replies to yours), and your guest list.
 struct GuestsPage: View {
     @Environment(FriendsStore.self) private var friends
+    @Environment(ProfileStore.self) private var profile
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -16,7 +17,8 @@ struct GuestsPage: View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
         let onList = Set(friends.guests.map { $0.name.lowercased() })
-        return Friend.names.filter { $0.lowercased().contains(q) && !onList.contains($0.lowercased()) }
+        guard !friends.isConnected else { return [] }     // real people are found by exact username only
+        return Friend.names.filter { $0.lowercased().contains(q) && !onList.contains($0.lowercased()) && !friends.blocked.contains($0) }
     }
 
     var body: some View {
@@ -72,14 +74,14 @@ struct GuestsPage: View {
             sectionTitle("Requests")
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    Face(color: who.color)
+                    Face(color: who.color, photo: who.photo)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(who.name) put you on her list").font(.system(size: 15, weight: .semibold))
+                        Text("\(who.name) put you on their list").font(.system(size: 15, weight: .semibold))
                         if friends.isFull {
                             Text("Your list is full. Take someone off first.")
                                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Color("DayPink"))
                         } else {
-                            Text("Add her to yours?").font(.system(size: 13, weight: .medium)).foregroundStyle(inkSoft)
+                            Text("Add them to yours?").font(.system(size: 13, weight: .medium)).foregroundStyle(inkSoft)
                         }
                     }
                     Spacer(minLength: 0)
@@ -162,12 +164,20 @@ struct GuestsPage: View {
                     .font(.system(size: 15))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.done)
+                    .onSubmit { if friends.isConnected { friends.addGuest(name: query); query = "" } }
+                    .onChange(of: query) { _, q in if !q.isEmpty { friends.addError = nil } }
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
             .background(.black.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .padding(.top, 16)
 
-            ShareLink(item: "Come see my bulletin on Bulletin") {
+            if let error = friends.addError {
+                Text(error).font(.system(size: 13, weight: .medium)).foregroundStyle(Color("DayPink"))
+                    .padding(.top, 8)
+            }
+
+            ShareLink(item: profile.username.isEmpty ? "Come see my bulletin on Bulletin"
+                      : "Add me on Bulletin: @\(profile.username)") {
                 Label("Invite someone", systemImage: "square.and.arrow.up")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(.black.opacity(0.7))
                     .padding(.top, 14)
@@ -184,12 +194,12 @@ struct GuestsPage: View {
                     ForEach(matches, id: \.self) { name in
                         row(name: name, color: Friend.color(at: friends.guestCount), trailing: addButton(name))
                     }
-                    if matches.isEmpty {
-                        row(name: typed, color: Color(white: 0.851), trailing: addButton(typed, label: "Invite"))
+                    if matches.isEmpty && !friends.blocked.contains(where: { $0.lowercased() == typed.lowercased() }) {
+                        row(name: typed, color: Color(white: 0.851), trailing: addButton(typed, label: friends.isConnected ? "Add" : "Invite"))
                     }
                 }
                 ForEach(friends.guests) { guest in
-                    row(name: guest.name, color: guest.color, trailing:
+                    row(name: guest.name, color: guest.color, photo: guest.photo, trailing:
                         Button { withAnimation(.snappy) { friends.removeGuest(guest.id) } } label: {
                             Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.black.opacity(0.5))
@@ -208,9 +218,9 @@ struct GuestsPage: View {
         Text(text).font(Typo.pixel(18)).foregroundStyle(.black)
     }
 
-    private func row<T: View>(name: String, color: Color, trailing: T) -> some View {
+    private func row<T: View>(name: String, color: Color, photo: UIImage? = nil, trailing: T) -> some View {
         HStack(spacing: 12) {
-            Face(color: color)
+            Face(color: color, photo: photo)
             Text(name).font(.system(size: 16, weight: .medium))
             Spacer()
             trailing

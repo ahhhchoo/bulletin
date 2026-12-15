@@ -179,6 +179,10 @@ final class BoardStore {
     /// Where posts are saved. Nil until someone is signed in, and posts just stay on the phone.
     @ObservationIgnored private var service: PostService?
     @ObservationIgnored private var uid: String?
+    /// Goes up whenever the board is reset (a new sign-in), so the app knows to load it again from the server.
+    var generation = 0
+    /// Picture posts being sent right now, so a retry doesn't send one twice.
+    @ObservationIgnored private var sending = Set<Post.ID>()
     /// Finished months (as "2026-10") that have not been sealed yet, oldest first. Each gets the naming screen.
     var pendingSeals: [String] = []
     /// The month whose posts are on the board now, to notice when a new month begins.
@@ -266,6 +270,7 @@ final class BoardStore {
         // finished months that haven't been sealed
         pendingSeals = records.filter { !$0.sealed && $0.month < month }.map(\.month).sorted()
 
+        sendWaiting()
         await fetchThumbnails()
         return records
     }
@@ -274,6 +279,7 @@ final class BoardStore {
     /// month has changed the board moves to the new month's posts.
     @MainActor
     func dayMayHaveChanged() async {
+        sendWaiting()
         if let uid, let service, loadedMonth != monthKey {
             await connect(uid: uid, service: service)
             return
@@ -324,12 +330,39 @@ final class BoardStore {
         guard let service, let uid, let day = dayID(of: id), let i = days.firstIndex(where: { $0.id == day }),
               let order = days[i].posts.firstIndex(where: { $0.id == id }) else { return }
         let post = days[i].posts[order], month = monthKey
-        Task {
+        // a picture post is kept on the phone until the server has it (it may be a while, on a plane)
+        Outbox.save(post, uid: uid, month: month, day: day, order: order)
+        send(post, uid: uid, service: service, month: month, day: day, order: order)
+    }
+
+    private func send(_ post: Post, uid: String, service: PostService, month: String, day: Int, order: Int) {
+        guard !sending.contains(post.id) else { return }
+        sending.insert(post.id)
+        Task { @MainActor in
+            defer { sending.remove(post.id) }
             do {
-                if let stored = try await service.create(post, uid: uid, month: month, day: day, order: order) { attach(stored, to: id) }
+                if let stored = try await service.create(post, uid: uid, month: month, day: day, order: order) { attach(stored, to: post.id) }
+                Outbox.remove(post.id)
             } catch {
-                NSLog("Couldn't save a post: %@", error.localizedDescription)
+                NSLog("Couldn't save a post yet (it's kept and sent later): %@", error.localizedDescription)
             }
+        }
+    }
+
+    /// Sends the picture posts that didn't make it to the server before, and puts this month's back on the board.
+    @MainActor
+    private func sendWaiting() {
+        guard let service, let uid else { return }
+        for (post, month, day, order) in Outbox.pending(uid: uid) {
+            if month == monthKey, self.post(post.id) == nil {
+                if let i = days.firstIndex(where: { $0.id == day }) {
+                    days[i].posts.insert(post, at: min(order, days[i].posts.count))
+                } else {
+                    let at = days.firstIndex(where: { $0.id > day }) ?? days.endIndex
+                    days.insert(BoardDay(id: day, posts: [post]), at: at)
+                }
+            }
+            send(post, uid: uid, service: service, month: month, day: day, order: order)
         }
     }
 
@@ -344,6 +377,7 @@ final class BoardStore {
     /// What someone sees right after signing up: today, with nothing on it, and nothing set yet. The sample
     /// days above are only for the designs.
     func startFresh() {
+        generation += 1
         days = [BoardDay(id: todayID, posts: [])]
         currentlyInto = ""
         intoHistory = []
@@ -403,14 +437,20 @@ final class BoardStore {
         guard let d = days.firstIndex(where: { $0.posts.contains { $0.id == id } }) else { return }
         let media = days[d].posts.first { $0.id == id }?.image?.remote
         days[d].posts.removeAll { $0.id == id }
+        Outbox.remove(id)
         if let service { Task { try? await service.delete(id, media: media) } }
         if promptAnswerID == id { promptAnswerID = nil }
         // a past day with nothing left disappears; today always keeps its row
         if days[d].posts.isEmpty && days[d].id != todayID { days.remove(at: d) }
     }
 
+    /// The post being dragged, so others can move out of its way as it passes over them.
+    @ObservationIgnored var draggingID: Post.ID?
+    @ObservationIgnored private var orderSave: Task<Void, Never>?
+
     /// Drag to reorder: dropping onto another post of the same day puts it in that post's place.
-    /// Posts never change day by dragging.
+    /// Posts never change day by dragging. While dragging this runs on every post passed over; the new order is
+    /// saved once the dragging stops.
     @discardableResult
     func reorder(_ id: Post.ID, onto target: Post.ID) -> Bool {
         guard id != target,
@@ -422,7 +462,12 @@ final class BoardStore {
         days[d].posts.insert(moved, at: to)
         if let service {
             let order = days[d].posts.map(\.id)
-            Task { try? await service.reorder(order) }
+            orderSave?.cancel()
+            orderSave = Task {
+                try? await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled else { return }
+                try? await service.reorder(order)
+            }
         }
         return true
     }
@@ -470,7 +515,7 @@ final class BoardStore {
                 : asJournal
                     ? .journal(title: title.trimmingCharacters(in: .whitespacesAndNewlines), body: text)
                     : .sticky(text: text),
-            rotation: .random(in: -3...3)
+            rotation: Double.random(in: 1.2...3.2) * (Bool.random() ? 1 : -1)      // always a little askew, either way
         )
         post.image = photo
         post.stickyColor = stickyColor
